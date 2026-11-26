@@ -21,7 +21,7 @@ def test_config_sem_variaveis_usa_padroes_locais():
     assert cfg.timeout_conexao_s == 2
     assert cfg.timeout_leitura_s == 5
     assert cfg.max_tentativas == 4
-    assert cfg.camada_densidade is False
+    assert cfg.camada_densidade is True  # D-2.7
     assert cfg.az == "local"
     assert cfg.instancia_id.startswith("local-")
     assert cfg.num_processos >= 1
@@ -33,13 +33,13 @@ def test_config_com_variaveis():
         "TABELA_PEDIDOS": "queimadas-pedidos",
         "ANOS_DISPONIVEIS": "2023, 2024",
         "NUM_PROCESSOS": "2",
-        "CAMADA_DENSIDADE": "1",
+        "CAMADA_DENSIDADE": "0",
         "TIMEOUT_LEITURA_S": "7.5",
     })
     assert cfg.tabela_pedidos == "queimadas-pedidos"
     assert cfg.anos_disponiveis == (2023, 2024)
     assert cfg.num_processos == 2
-    assert cfg.camada_densidade is True
+    assert cfg.camada_densidade is False
     assert cfg.timeout_leitura_s == 7.5
 
 

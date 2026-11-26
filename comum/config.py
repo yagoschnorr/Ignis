@@ -133,7 +133,8 @@ def carregar(env=None):
         cache_mapa_publico_s=_inteiro(env, "CACHE_MAPA_PUBLICO_S", 60),
         link_expira_s=_inteiro(env, "LINK_EXPIRA_S", 900),
         dpi_mapa=_inteiro(env, "DPI_MAPA", 150),
-        camada_densidade=env.get("CAMADA_DENSIDADE", "0") == "1",
+        # Ligada por padrão: é o trabalho real que leva o pedido a 30 s (decisão D-2.7).
+        camada_densidade=env.get("CAMADA_DENSIDADE", "1") == "1",
         timeout_conexao_s=_decimal(env, "TIMEOUT_CONEXAO_S", 2),
         timeout_leitura_s=_decimal(env, "TIMEOUT_LEITURA_S", 5),
         max_tentativas=_inteiro(env, "MAX_TENTATIVAS", 4),
