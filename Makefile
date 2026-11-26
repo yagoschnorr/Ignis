@@ -10,13 +10,17 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 	servico_processamento/requirements.txt cliente/requirements.txt \
 	ingestao/requirements.txt
 
-.PHONY: ajuda venv test verificar-segredos implantar religar pausar remover-tudo
+# Ingestão (Fase 1): todos os anos (2003 a 2025) ou só alguns: make ingestao ANOS="2023 2024"
+ANOS ?= $(shell seq 2003 2025)
+
+.PHONY: ajuda venv test verificar-segredos ingestao implantar religar pausar remover-tudo
 
 ajuda:
 	@echo "Alvos disponíveis:"
 	@echo "  make venv               cria .venv e instala as dependências"
 	@echo "  make test               roda os testes (cria o .venv se faltar)"
 	@echo "  make verificar-segredos procura credenciais nos arquivos versionados"
+	@echo "  make ingestao           baixa focos (2003-2025) e malha; gera Parquets, GeoJSON e relatórios"
 	@echo "  make implantar | religar | pausar | remover-tudo   (TODO: Fase 3 e 5)"
 
 venv: $(VENV)/.instalado
@@ -34,6 +38,16 @@ test: venv
 
 verificar-segredos:
 	bash scripts/verificar_segredos.sh
+
+# Para cada ano: baixa (zip do Pará ou, se não existir, o do Brasil) e prepara.
+# "|| exit 1" faz o make parar no primeiro ano que falhar.
+ingestao: venv
+	$(PY) -m ingestao.baixar_malha
+	for ano in $(ANOS); do \
+		$(PY) -m ingestao.baixar_focos --ano $$ano && \
+		$(PY) -m ingestao.preparar --ano $$ano || exit 1; \
+	done
+	$(PY) -m ingestao.resumir_anos
 
 implantar:
 	@echo "TODO (Fase 3): implantar a stack de dados por script." && exit 1

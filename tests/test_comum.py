@@ -15,7 +15,7 @@ def test_config_sem_variaveis_usa_padroes_locais():
     assert cfg.ambiente == "local"
     assert cfg.regiao == "us-east-1"
     assert cfg.tabela_pedidos == "pedidos"
-    assert cfg.anos_disponiveis == (2024,)
+    assert cfg.anos_disponiveis == tuple(range(2003, 2026))
     assert cfg.visibilidade_s == 30
     assert cfg.renovacao_s == 10
     assert cfg.timeout_conexao_s == 2
