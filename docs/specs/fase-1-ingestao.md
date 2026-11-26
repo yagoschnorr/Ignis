@@ -4,7 +4,7 @@
 
 ## 1. Objetivo
 
-Produzir, por script e de forma reproduzível, os dois arquivos de entrada do processamento: os focos do Pará de 2024 (satélite de referência) em Parquet e a malha dos 144 municípios em GeoJSON, com um relatório que prova que os dados fazem sentido.
+Produzir, por script e de forma reproduzível, os arquivos de entrada do processamento: os focos do Pará de 2003 a 2025 (satélite de referência, um Parquet por ano; a carga mínima da lauda é 2024) e a malha dos 144 municípios em GeoJSON, com um relatório por ano que prova que os dados fazem sentido (decisão D-1.2).
 
 ## 2. Escopo
 
@@ -53,6 +53,8 @@ Carga mínima da lauda (focos de 1 ano no Pará, BDQueimadas); R3 (prazo e tenta
 
 ## 9. Pontos em aberto
 
-- **Nomes das colunas do CSV** vêm de descrição de terceiros: confirmar no arquivo (RF-1.2).
-- **Período em horário de Belém ou UTC**: o plano recomenda Belém. Decidir e registrar em `docs/decisoes.md` antes da Fase 2.
-- **Coluna `bioma`**: se não existir no arquivo do Pará, `focos_por_bioma` fica vazio e isso é anotado.
+- ~~**Nomes das colunas do CSV**~~ conferidos no arquivo real e confirmados pela equipe: decisão D-1.4.
+- ~~**Período em horário de Belém ou UTC**~~ horário de Belém: decisão D-1.3.
+- ~~**Coluna `bioma`**~~ existe; em 2024 todos os focos do Pará são `Amazônia`: decisão D-1.4.
+- ~~**Fonte `todos`**~~ tem outro cabeçalho e nenhum identificador de foco: não é usada (decisão D-1.5).
+- **Satélite de referência ao longo da série e número de 2025**: conferir com o INPE (decisão D-1.9).

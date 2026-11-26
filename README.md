@@ -6,7 +6,16 @@ O padrão é **serviço de entrada + fila + trabalhadores**: uma API (FastAPI at
 
 Fonte dos dados: focos do [Programa Queimadas do INPE](https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/) (satélite de referência) e malha municipal do [IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3).
 
-> **Estado atual: Fase 0.** Só a estrutura do repositório, a configuração e o acesso ao Learner Lab. Nenhum recurso existe na AWS ainda.
+> **Estado atual: Fase 1.** Estrutura, configuração, acesso ao Learner Lab e ingestão local dos dados. Nenhum recurso existe na AWS ainda.
+
+## Dados (Fase 1)
+
+```bash
+make ingestao                  # focos de 2003 a 2025 + malha do IBGE (cerca de 25 MB de download)
+make ingestao ANOS="2024"      # só alguns anos
+```
+
+Os arquivos baixados e gerados ficam em `dados/` (fora do Git). Relatórios em `docs/medicoes/`: `validacao_dados_<ano>.md` (um por ano), `focos_por_ano.md` (resumo da série) e `fontes_inpe_2024.md` (comparação das fontes do INPE, gerada por `.venv/bin/python -m ingestao.comparar_fontes --ano 2024`).
 
 ## Documentação
 
@@ -16,7 +25,6 @@ Fonte dos dados: focos do [Programa Queimadas do INPE](https://dataserver-coids.
 | [`docs/specs/`](docs/specs/README.md) | O que cada fase entrega e como provar; contratos em `00-contratos.md` |
 | [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) | Guia passo a passo: Learner Lab, credenciais, AWS CLI, chave SSH |
 | [`docs/decisoes.md`](docs/decisoes.md) | Decisões tomadas e alternativas descartadas |
-| [`docs/uso-de-ia.md`](docs/uso-de-ia.md) | O que foi feito com IA, por arquivo |
 | [`CLAUDE.md`](CLAUDE.md) | Regras do projeto para o Claude Code |
 
 ## Estrutura

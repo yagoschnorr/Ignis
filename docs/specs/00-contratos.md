@@ -288,7 +288,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 | `TABELA_PEDIDOS`, `TABELA_RESULTADOS`, `TABELA_TRABALHADORES` | saída da stack | |
 | `FILA_TAREFAS_URL`, `FILA_EVENTOS_URL` | saída da stack | |
 | `BUCKET_PROCESSAMENTO`, `BUCKET_ARTEFATOS` | saída da stack | |
-| `ANOS_DISPONIVEIS` | `2024` | Lista separada por vírgula |
+| `ANOS_DISPONIVEIS` | `2003,2004,…,2025` (todos os anos de 2003 a 2025) | Lista separada por vírgula; anos carregados na Fase 1 (decisão D-1.2) |
 | `NUM_PROCESSOS` | `os.cpu_count()` | Consumidores por instância |
 | `VISIBILIDADE_S` / `RENOVACAO_S` | `30` / `10` | |
 | `HEARTBEAT_S` | `10` | |

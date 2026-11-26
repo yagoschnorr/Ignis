@@ -22,7 +22,7 @@ Gerar `docs/handoff/HANDOFF_DOCUMENTACAO.md`, autocontido, com todos os fatos de
 ## 4. Requisitos não funcionais
 
 - **RNF-8.1** O PDF final tem até 8 páginas e as 9 seções da lauda.
-- **RNF-8.2** A seção 9 cita Claude Code, Claude web e Claude Design e em quais partes, a partir de `docs/uso-de-ia.md`.
+- **RNF-8.2** A seção 9 cita Claude Code, Claude web e Claude Design e em quais partes, a partir dos rodapés `IA:` das mensagens de commit (`git log`).
 
 ## 5. Artefatos
 

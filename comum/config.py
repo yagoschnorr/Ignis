@@ -99,7 +99,8 @@ def carregar(env=None):
                 "Com AMBIENTE=aws, defina em /etc/queimadas.env: " + ", ".join(faltando)
             )
 
-    anos_texto = env.get("ANOS_DISPONIVEIS", "2024")
+    # Padrão: a série carregada na Fase 1, 2003 a 2025 (decisão D-1.2).
+    anos_texto = env.get("ANOS_DISPONIVEIS", ",".join(str(ano) for ano in range(2003, 2026)))
     try:
         anos = tuple(int(ano) for ano in anos_texto.split(",") if ano.strip())
     except ValueError:

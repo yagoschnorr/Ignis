@@ -85,3 +85,86 @@ As decisões de arquitetura são da equipe (lauda, seção 8). Tudo o que aparec
 - **Onde foi aplicado:** seção 6 e etapas de cada fase em `docs/PLANO.md`; regra em `CLAUDE.md`.
 - **Registro:** a Fase 0 foi commitada direto na `main` (commit `73287f1`), antes desta convenção. Daqui em diante, tudo entra por branch e pull request.
 - **Situação:** confirmada pela equipe.
+
+---
+
+## Fase 1 — Ingestão (local)
+
+### D-1.1 Satélite de referência
+
+- **Decisão:** a carga usa os focos do **satélite de referência** do INPE (fonte `estado`: zip só do Pará).
+- **Por quê:** é o satélite que o INPE usa para comparar períodos e regiões, porque a série histórica não muda quando entram ou saem satélites (plano, seção 3). Em `docs/medicoes/fontes_inpe_2024.md`, o satélite **AQUA_M-T** (AQUA, passagem da tarde) tem exatamente 56.070 focos no Pará na fonte de todos os satélites, o mesmo número da fonte de referência: em 2024, o satélite de referência é o AQUA da tarde.
+- **Alternativa descartada:** todos os satélites (1.824.366 linhas no Pará em 2024, 32 vezes mais). O mesmo fogo aparece várias vezes (um registro por satélite e passagem), então "contar focos" deixaria de ter o significado usual. Ver D-1.5.
+- **Situação:** confirmada pela equipe (plano e prompt da Fase 1).
+
+### D-1.2 Anos carregados: 2003 a 2025 (carga mínima: 2024)
+
+- **Decisão:** a ingestão carrega **todos os anos de 2003 a 2025** (`ANOS_DISPONIVEIS` passa a ter os 23 anos como padrão, C-7 atualizado). O ano de referência da carga mínima e da demonstração continua **2024**.
+- **Por quê 2024 como referência:** é o ano mais recente com zip pronto do Pará e o maior desde 2010: 56.070 focos (plano, seção 3).
+- **Por quê a série inteira:** pedido da equipe, para ter um intervalo de tempo maior e mostrar a evolução na apresentação. Os dados são pequenos (cerca de 25 MB de download, 987.682 focos no total) e o contrato já previa vários anos (chave `focos_pa_<ano>.parquet` na C-5 e lista em `ANOS_DISPONIVEIS` na C-7). Resumo em `docs/medicoes/focos_por_ano.md`.
+- **De onde vem cada ano:** 2003 a 2024 do zip só do Pará; **2025 do arquivo do Brasil** filtrado pelo Pará, porque o INPE não publica o zip do estado para 2025. O filtro é seguro: em 2024, as duas fontes geram o mesmo Parquet (D-1.4).
+- **Antes de 2003:** o servidor não tem arquivos anuais (HTTP 404).
+- **Situação:** confirmada pela equipe.
+
+### D-1.3 Período no horário de Belém
+
+- **Decisão:** `data_inicio` e `data_fim` dos pedidos são datas no horário de Belém (`America/Belem`, UTC−3), inclusivas nas duas pontas. O Parquet guarda `data_utc` (o `data_pas` do INPE, que está em UTC) e `data_local` (convertida para Belém pela base de fusos do pandas/zoneinfo, sem somar −3 h à mão).
+- **Por quê:** o usuário pensa em "focos do dia 1º de janeiro" no horário local; um foco às 01:00 UTC de 1º/jan ainda é 31/dez em Belém. O C-0 dos contratos já usava Belém.
+- **Efeito prático em 2024:** nenhum. Os focos do satélite de referência no Pará são todos entre 16h e 18h59 UTC (passagem da tarde, 13h–15h59 em Belém), então nenhum muda de dia ao converter (conferido: 0 de 56.070). A regra está testada mesmo assim (CA-1.5).
+- **Alternativa descartada:** período em UTC (mais simples, mas o resultado mudaria de dia para quem está no Pará).
+- **Situação:** confirmada pela equipe.
+
+### D-1.4 Mapeamento das colunas do INPE (CA-1.2)
+
+- **Decisão:** `ingestao/colunas.py`, com o cabeçalho real conferido em 2026-11-26 (`id_bdq,foco_id,lat,lon,data_pas,pais,estado,municipio,bioma`): `foco_id`→`foco_id`, `lat`/`lon`→float64 (sem os espaços que vêm no arquivo), `data_pas`→`data_utc`→`data_local`, `municipio`→`municipio_inpe`, `bioma`→`bioma`; `id_bdq` e `pais` não são usados.
+- **Filtro do Pará** (fontes `brasil` e `todos`): o nome **inteiro** do estado, sem acento e em minúsculas, igual a `para`. O arquivo escreve `PARÁ`; `PARANÁ` e `PARAÍBA` também começam com "PAR" e ficariam no filtro se a comparação fosse por prefixo. Prova: a fonte `brasil` filtrada gera um Parquet com o **mesmo SHA-256** da fonte `estado`.
+- **Descartes:** lat/lon não numérica, fora do retângulo do Brasil (lat −34 a 6, lon −74,5 a −28,5) ou data inválida, contados por motivo no relatório. Em 2024: zero.
+- **Bioma** (ponto em aberto da spec): a coluna existe e todos os 56.070 focos são `Amazônia`. O `focos_por_bioma` da Fase 2 terá uma chave só.
+- **Situação:** confirmada pela equipe.
+
+### D-1.5 Fonte `todos` não é usada
+
+- **Fato:** o arquivo de todos os satélites tem outro cabeçalho (`latitude,longitude,data_pas,satelite,pais,estado,municipio,bioma,numero_dias_sem_chuva,precipitacao,risco_fogo,id_area_industrial,frp`) e **não tem identificador** (`foco_id` nem `id_bdq`). O C-10 exige `foco_id`.
+- **O que foi feito:** o `preparar.py` recusa essa fonte com a lista das colunas que faltam. `baixar_focos.py --fonte todos` e `comparar_fontes.py` funcionam.
+- **Opções para a equipe:** (a) não usar a fonte `todos` e, se o pedido não chegar a 30 s, aumentar o trabalho por tarefa com `DPI_MAPA` e `CAMADA_DENSIDADE` (RNF-2.3), sem mudar o contrato; (b) aceitar a fonte, mapeando `latitude`/`longitude` e criando um `foco_id` determinístico (hash de lat, lon, `data_pas` e `satelite`), o que muda o C-10 e a spec da Fase 1 no mesmo commit.
+- **Decisão: opção (a).** O sistema não usa a fonte `todos`, e o C-10 não muda. Se o pedido não chegar a 30 s, o ajuste é feito com `DPI_MAPA` e `CAMADA_DENSIDADE` (Fase 2 e 6). A fonte continua disponível só para `comparar_fontes.py` (material da apresentação); o `preparar.py` não a aceita mais como opção.
+- **Por quê:** a carga "focos de 1 ano no Pará" já está atendida, e contar o mesmo fogo várias vezes enfraqueceria o resultado na arguição.
+- **Situação:** confirmada pela equipe.
+
+### D-1.6 Malha do IBGE
+
+- **Decisão:** API de malhas v3 com `qualidade=maxima` e nomes da API de localidades v1. O GeoJSON do IBGE não declara o CRS: o código marca SIRGAS 2000 (EPSG:4674) e converte para EPSG:4326 (C-5), com diferença menor que 1 m. Nenhuma geometria precisou de `make_valid` em 2024.
+- **Plano B testado:** `baixar_malha.py --shapefile` lê a Malha Municipal Digital 2024 (`PA_Municipios_2024.zip`). Também deu 144 municípios válidos, com diferença mínima no limite norte (lat máx. 2,632 contra 2,591 da API).
+- **Situação:** proposta.
+
+### D-1.7 Organização da ingestão
+
+- **Decisão:** os scripts rodam como módulo (`python -m ingestao.preparar --ano 2024`), ou todos juntos com `make ingestao` (todos os anos) ou `make ingestao ANOS="2023 2024"`. O download com tentativas fica em `ingestao/rede.py` e o manifesto em `ingestao/manifesto.py`, usados pelos dois scripts de download.
+- **Fonte `auto` (padrão):** `baixar_focos.py` tenta o zip do Pará e, só se o INPE responder 404, usa o do Brasil. Erro de rede ou timeout não troca de fonte: o download falha. `preparar.py` usa o zip do Pará se ele estiver em `dados/brutos/` e, senão, o do Brasil. Os dois geram o mesmo arquivo `focos_pa_<ano>.parquet` (chave da C-5), e o relatório registra a fonte usada.
+- **Extração do zip:** o CSV é gravado direto em `dados/brutos/`, usando só o nome do arquivo. O zip de 2025 guarda o CSV numa pasta `tmp/`, e ignorar as pastas também impede que um zip com `../` escreva fora de `dados/brutos/`.
+- **Por quê:** rodar como módulo deixa `from ingestao import ...` funcionar igual nos scripts e nos testes, sem mexer em `sys.path`.
+- **Situação:** proposta.
+
+### D-1.8 Validação da Fase 1 (CA-1.6)
+
+- **Resultado** (`docs/medicoes/validacao_dados_2024.md`): 56.070 focos; 56.068 dentro de algum município; **concordância com a coluna `municipio` do INPE de 99,99%** (4 focos diferentes); 2 focos fora de qualquer polígono, perto da divisa com o Maranhão (o INPE os atribui a Viseu e Cachoeira do Piriá); nenhum foco exatamente na divisa entre municípios.
+- **Explicação provável das diferenças:** focos a poucos metros de uma divisa, com malhas de versões ou de resoluções diferentes entre o INPE e o IBGE. A contagem do sistema usa sempre a geometria do IBGE (RF-2.2), não a coluna do INPE.
+- **Municípios sem foco em 2024:** Ananindeua, Benevides e Marituba (região metropolitana de Belém). Servem de caso "sem focos" na Fase 2 (CA-2.5).
+- **Situação:** a equipe lê o relatório e comenta no pull request.
+
+### D-1.9 Série histórica com a malha atual
+
+- **Decisão:** todos os anos usam a **mesma malha** (IBGE, versão atual, 144 municípios). Um foco de 2003 que hoje está em Mojuí dos Campos (município instalado em 2013, desmembrado de Santarém) conta para Mojuí dos Campos.
+- **Por quê:** assim a série de um município é comparável de um ano para outro. A própria coluna `municipio` do INPE segue a divisão atual: a concordância ficou acima de 99,9% em todos os anos, inclusive em 2003.
+- **Satélite de referência ao longo da série:** os arquivos do Pará não têm a coluna `satelite`. Os horários dos focos (15h–19h UTC em todos os anos) são compatíveis com a passagem da tarde do AQUA, e em 2024 o número de focos bate exatamente com o `AQUA_M-T` (D-1.1). **A confirmar na documentação do INPE** antes de afirmar na apresentação que é o mesmo satélite em toda a série.
+- **2025:** o ano tem 18.367 focos, o menor da série. O arquivo cobre de 01/01 a 31/12/2025 (gerado pelo INPE em fevereiro de 2026), então não é ano incompleto. **A equipe confere com os boletins do INPE** antes de usar esse número na apresentação.
+- **Para a Fase 2:** o trabalhador deve ler só os Parquets dos anos que o período do pedido cobre, e não a série inteira.
+- **Situação:** proposta (as duas conferências acima ficam com a equipe).
+
+### D-1.10 Registro do uso de IA só no rodapé `IA:` dos commits
+
+- **Decisão:** a equipe apagou `docs/uso-de-ia.md`. O uso de IA passa a ser registrado só no rodapé `IA:` da mensagem de commit de cada fase, e a seção 9 do documento de arquitetura (Fase 8) é montada a partir do `git log`.
+- **Onde foi aplicado:** `CLAUDE.md`, specs das Fases 0 e 8 (RF-0.2, RNF-8.2), `docs/PLANO.md` e `README.md`.
+- **Cuidado:** a lauda exige que a IA seja declarada. Por isso o rodapé `IA:` precisa dizer o que foi gerado e o que a equipe decidiu ou conferiu, e não só "usamos IA".
+- **Situação:** confirmada pela equipe.
+
