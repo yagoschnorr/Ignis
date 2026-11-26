@@ -168,3 +168,85 @@ As decisões de arquitetura são da equipe (lauda, seção 8). Tudo o que aparec
 - **Cuidado:** a lauda exige que a IA seja declarada. Por isso o rodapé `IA:` precisa dizer o que foi gerado e o que a equipe decidiu ou conferiu, e não só "usamos IA".
 - **Situação:** confirmada pela equipe.
 
+
+---
+
+## Fase 2 — Núcleo do processamento paralelo (local)
+
+### D-2.1 Processos, e não threads: o GIL do CPython (CA-2.8, cai na arguição)
+
+**Em português simples.** O Python que usamos (CPython, o `python3` do Ubuntu) tem uma trava interna chamada **GIL** (*Global Interpreter Lock*, "trava global do interpretador"). Dentro de **um processo**, só **uma thread por vez** pode executar código Python. As outras threads do mesmo processo ficam esperando a vez, mesmo que o computador tenha vários núcleos livres.
+
+- **Por que isso importa aqui:** contar focos (ponto em polígono) e desenhar o mapa são trabalho de **CPU**: o processador passa o tempo todo calculando. Com 4 threads num processo, o GIL deixa só uma calcular de cada vez, e o resultado é praticamente o mesmo tempo de 1 thread, mais o custo de ficar trocando de thread.
+- **Por que processos resolvem:** cada processo tem **o seu próprio interpretador e o seu próprio GIL**. Quatro processos são quatro Pythons independentes, e o sistema operacional coloca cada um num núcleo. Por isso o tempo cai quase pela metade quando dobramos os processos (`docs/medicoes/bench_local.md`: 8,7 s com 1 processo, 4,4 s com 2 e 2,3 s com 4, nos 144 municípios de 2024).
+- **O preço dos processos:** eles não compartilham memória. Cada um carrega a própria cópia dos focos e da malha (algumas dezenas de MB), e o que vai de um processo para outro precisa ser copiado (serializado com `pickle`). Por isso cada trabalhador carrega os dados **uma vez**, ao nascer, e depois recebe só o código do município (a tarefa é pequena; o resultado também).
+- **Onde threads ainda servem:** em **espera de rede**. Enquanto uma thread espera a resposta do SQS ou do DynamoDB, ela libera o GIL e outra thread pode rodar. Na Fase 4, cada processo trabalhador terá uma thread auxiliar para renovar a visibilidade da mensagem no SQS e outra para o heartbeat, enquanto a thread principal calcula.
+- **Por que `spawn` e não `fork`:** com `fork`, o processo filho nasce como uma cópia do pai, incluindo conexões de rede abertas e travas que podem estar "fechadas" no momento da cópia (clientes do boto3, threads do pai). Com `spawn`, o filho começa um Python novo e limpo e cria os próprios clientes. É mais lento para nascer (o filho precisa importar geopandas e matplotlib de novo), mas isso acontece uma vez só, quando o trabalhador liga.
+- **E o Python sem GIL?** O CPython 3.13 tem um build experimental sem GIL (*free-threaded*), mas geopandas, shapely e matplotlib ainda não são garantidos nele, e o Ubuntu 24.04 não o traz. Não vale o risco (plano, seção 5).
+
+**Situação:** texto proposto; cada integrante lê e ajusta (etapa 6 do plano).
+
+### D-2.2 `processar_municipio` é uma função pura
+
+- **Decisão:** a função recebe os focos e a malha já carregados e devolve um dicionário com `cod_ibge`, `nome`, `total_focos`, `focos_por_mes`, `focos_por_bioma`, `png` (bytes) e `duracao_ms`. Não lê arquivo, não acessa rede nem AWS (teste com `socket` bloqueado; o módulo não importa `boto3`).
+- **Por quê:** dá para testar com polígonos inventados, rodar em qualquer processo e repetir a mesma tarefa sem efeito colateral. Isso é o que permite reprocessar uma tarefa depois de uma falha (Fase 4) sem medo.
+- **Situação:** proposta.
+
+### D-2.3 Contagem em duas etapas e regra da divisa
+
+- **Etapa 1 (barata):** filtra por período em `data_local` e pelo retângulo envolvente do município. Período = de `data_inicio` 00:00 até antes de `data_fim + 1 dia` 00:00, no horário de Belém. É o mesmo que "até 23:59:59,999" (RF-2.3), sem depender de quantas casas decimais o horário tem.
+- **Etapa 2 (cara):** `shapely.covers(polígono, pontos)`, vetorizado (todos os pontos de uma vez), com `shapely.prepare` para acelerar. `covers` inclui a borda.
+- **Divisa (RF-2.2):** um foco que está exatamente na borda e também é coberto por um município de **código menor** fica só com o de código menor. A conferência é feita só para os focos na borda (raros: de 0 a 2 por ano no Pará).
+- **Prova:** testes com quadrados vizinhos (dentro, fora, divisa, canto comum, borda externa, furo) e, com os dados reais de 2024, a soma dos 144 municípios dá 56.068, o mesmo número da atribuição da Fase 1, calculado por outra implementação (`sjoin`).
+- **Situação:** proposta.
+
+### D-2.4 `focos_por_mes` inclui os meses sem foco
+
+- **Decisão:** o dicionário tem **todos** os meses do período, inclusive os de valor 0 (ex.: pedido de janeiro a abril → 4 chaves). A soma dos valores é sempre igual a `total_focos` (teste).
+- **Por quê:** o C-3 diz "só meses do período"; incluir os zeros mantém essa regra e deixa o gráfico mensal do front-end (Fase 4B) sem buracos.
+- **Situação:** proposta; a equipe confirma (interpretação do C-3).
+
+### D-2.5 Mapa
+
+- **Decisão:** `matplotlib` com backend `Agg` e `Figure` criada direto (sem `pyplot`, que guarda estado global). Figura de 6 × 6 polegadas (900 × 900 pixels com DPI 150). Contorno do município como um único `PathPatch` (multipolígonos e furos corretos), pontos dos focos, título com nome, período e total, crédito "Dados: Programa Queimadas/INPE · Malha: IBGE", e a frase "Nenhum foco no período" quando o total é 0.
+- **Densidade (KDE):** soma de uma gaussiana por foco numa grade de 200 × 200 sobre o município, com largura de banda pela regra de Scott, calculada com numpy em blocos de 500 focos (sem `scipy`, que seria mais uma dependência). A mancha é recortada no contorno do município. É trabalho de CPU de verdade, proporcional ao número de focos; nenhuma espera artificial (RNF-2.1).
+- **Conferência visual (CA-2.5):** `scripts/mapas_exemplo.py` grava em `dados/mapas_exemplo/` os mapas de São Félix do Xingu (grande, 7.356 focos), Belém (pequeno, 9 focos) e Ananindeua (sem focos), com e sem densidade.
+- **Atenção para a Fase 5:** na primeira importação, o matplotlib grava um cache de fontes em `~/.config/matplotlib` ou `~/.cache/matplotlib`. No EC2, o user data deve definir `MPLCONFIGDIR` para uma pasta gravável (ex.: `/tmp/matplotlib`).
+- **Situação:** proposta.
+
+### D-2.6 Bench local
+
+- **Decisão:** `scripts/bench_local.py` mede o modo sequencial e o `ProcessPoolExecutor` (`spawn`) com 1, 2 e 4 processos, 3 repetições cada. Cada processo carrega os dados uma vez (`initializer`) e a criação dos processos fica fora da medição (aquecimento), porque no sistema os trabalhadores ficam ligados. O bench confere que os 144 totais são iguais em todos os modos (RNF-2.2).
+- **Saídas:** `docs/medicoes/bench_local.csv` (`modo,processos,repeticao,segundos`, como na RF-2.4) e `bench_local.md` (média, desvio, tempo por município e ganho). Variantes com densidade ou outro DPI gravam com sufixo (`bench_local_densidade.*`).
+- **Situação:** proposta.
+
+### D-2.7 Calibração da duração (CA-2.7): densidade ligada e período de vários anos
+
+Meta (RNF-2.3): pelo menos **0,83 s por tarefa no EC2**. Com 2 instâncias × 2 processos, são 36 tarefas por processo, e 30 s ÷ 36 = 0,83 s.
+
+Medido nesta máquina (AMD Ryzen 5 5600X, 12 CPUs lógicas; o t3.small é mais lento e tem 2 vCPUs), 144 municípios, 2024:
+
+| Configuração | Tempo médio por município (sequencial) | 144 municípios, sequencial | Com 4 processos | Ganho com 4 processos |
+| --- | ---: | ---: | ---: | ---: |
+| DPI 150, sem densidade (`bench_local.md`) | 0,060 s | 8,7 s | 2,3 s | 3,7× |
+| DPI 150, com densidade (`bench_local_densidade.md`) | 0,23 s | 33,6 s | 15,3 s | 2,2× |
+
+- **Mesmo com densidade, a média fica cerca de 3,5 vezes abaixo da meta.**
+- **O custo é muito desigual entre municípios.** Com densidade, a mediana é cerca de 0,1 s e o máximo é cerca de 4 s (São Félix do Xingu, 7.356 focos); só 7 municípios passam de 0,83 s. A densidade custa na proporção do número de focos.
+- **O ganho com 4 processos cai de 3,7× para 2,2× com densidade.** Prováveis causas: o cálculo da densidade movimenta muita memória (blocos de 40.000 células × 500 focos) e os processos disputam a memória; além disso, as poucas tarefas grandes seguram o fim do lote. Com 2 processos, que é o que cada t3.small terá, o ganho continua bom (1,8× com densidade e 1,9× sem).
+- **Período maior aumenta o trabalho sem artifício.** Com densidade, São Félix do Xingu leva 3,8 s em 2024 e 11,8 s em 2020–2024 (22.977 focos); Moju vai de 0,65 s para 2,3 s.
+
+**Opções para a equipe:**
+
+- **(a)** Ligar a densidade (`CAMADA_DENSIDADE=1`) e usar um **período de vários anos** no pedido da demonstração (ex.: 2020–2024). É trabalho real e o contrato não muda. A carga mínima (1 ano) continua sendo processada nos testes e nas medições.
+- **(b)** Ligar a densidade e aumentar a grade dela de 200 × 200 para 400 × 400 (cerca de 4 vezes o custo da densidade). Hoje a grade é uma constante no código; torná-la configurável seria uma variável nova no C-7.
+- **(c)** Subir o DPI (`DPI_MAPA`). Ajuda pouco: o desenho é a parte barata (São Félix com densidade leva 3,26 s com DPI 150 e 3,31 s com DPI 300).
+
+**Decisão: opção (a).** A densidade fica ligada por padrão (`CAMADA_DENSIDADE=1`; C-7 atualizado) e o pedido da demonstração usa um período de vários anos.
+
+- **Quantos anos:** decidido na Fase 6, com o tempo medido no EC2. Ponto de partida: 2020–2024, que localmente custa cerca de 3 a 4 vezes o de 2024 nos municípios com muitos focos.
+- **Efeitos para as próximas fases:**
+  - **Fase 4:** o trabalhador carrega os Parquets de todos os anos do período do pedido (D-1.9).
+  - **Fase 4:** uma tarefa grande pode passar de 30 s no EC2 (São Félix do Xingu leva 11,8 s com 5 anos nesta máquina). Por isso a renovação da visibilidade da mensagem a cada 10 s (C-4) é obrigatória, e não um detalhe.
+  - **Fase 6:** medir com 1 ano (carga mínima) e com o período da demonstração.
+- **Situação:** confirmada pela equipe.

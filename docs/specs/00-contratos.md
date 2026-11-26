@@ -295,7 +295,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 | `CACHE_MAPA_PUBLICO_S` | `60` | |
 | `LINK_EXPIRA_S` | `900` | |
 | `DPI_MAPA` | `150` | Calibração da carga (Fase 2 e 6) |
-| `CAMADA_DENSIDADE` | `0` | `1` liga a camada KDE |
+| `CAMADA_DENSIDADE` | `1` | `1` liga a camada KDE, `0` desliga (decisão D-2.7) |
 | `TIMEOUT_CONEXAO_S` / `TIMEOUT_LEITURA_S` | `2` / `5` | Clientes boto3 |
 | `MAX_TENTATIVAS` | `4` | Total de chamadas, incluindo a primeira (`total_max_attempts` do botocore, D-0.6) |
 | `INSTANCIA_ID`, `AZ` | do IMDSv2, ou `local-…` / `local` | |
