@@ -1,0 +1,2 @@
+# Cliente de linha de comando (Idempotency-Key e retentativas). Versões fixas.
+httpx==0.29.0

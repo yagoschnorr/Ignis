@@ -1,0 +1,8 @@
+# Ingestão: focos do INPE e malha do IBGE para Parquet/GeoJSON no S3. Versões fixas.
+boto3==1.44.12
+httpx==0.29.0
+geopandas==1.2.0
+shapely==2.2.0
+pyogrio==0.13.0
+pyarrow==26.0.1
+pandas==3.1.1

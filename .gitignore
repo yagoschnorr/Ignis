@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dados baixados e gerados (vão para o S3, não para o Git)
+dados/
+
+# Credenciais e configuração local: NUNCA versionar
+*.pem
+*.ppk
+.env*
+
+# Pacotes e downloads (awscliv2.zip, zips do INPE, pacote da aplicação)
+*.zip
+*.tar.gz
+
+# Front-end
+frontend/node_modules/
+frontend/dist/

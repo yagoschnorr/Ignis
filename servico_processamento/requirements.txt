@@ -1,0 +1,8 @@
+# Serviço de processamento (supervisor + trabalhadores). Versões fixas.
+boto3==1.44.12
+geopandas==1.2.0
+shapely==2.2.0
+pyogrio==0.13.0
+pyarrow==26.0.1
+pandas==3.1.1
+matplotlib==3.11.2

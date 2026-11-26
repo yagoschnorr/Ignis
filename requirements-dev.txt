@@ -1,0 +1,8 @@
+# Ambiente de desenvolvimento: tudo o que os serviços usam + ferramentas de teste.
+# Instalado por "make venv" num único .venv na raiz.
+-r servico_entrada/requirements.txt
+-r servico_processamento/requirements.txt
+-r cliente/requirements.txt
+-r ingestao/requirements.txt
+pytest==9.2.0
+moto==5.2.6

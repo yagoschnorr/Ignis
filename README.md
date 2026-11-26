@@ -1,1 +1,77 @@
-# Ignis
+# Ignis — focos de queimada no Pará
+
+Trabalho da disciplina (Tema F). O sistema recebe um período, divide o pedido em **144 tarefas** (uma por município do Pará), processa as tarefas em paralelo em instâncias EC2 e devolve a contagem de focos de queimada e um mapa PNG de cada município, além de um resumo consolidado do estado.
+
+O padrão é **serviço de entrada + fila + trabalhadores**: uma API (FastAPI atrás de um Application Load Balancer) publica as tarefas numa fila SQS; os trabalhadores consomem, contam os focos por ponto em polígono e devolvem o resultado por uma fila de eventos. Os dados ficam no DynamoDB e no S3, e tudo é criado por CloudFormation, na AWS Academy Learner Lab (`us-east-1`). O requisito principal é não perder nem duplicar resultado quando uma instância de trabalho é encerrada no meio do pedido.
+
+Fonte dos dados: focos do [Programa Queimadas do INPE](https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/) (satélite de referência) e malha municipal do [IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3).
+
+> **Estado atual: Fase 0.** Só a estrutura do repositório, a configuração e o acesso ao Learner Lab. Nenhum recurso existe na AWS ainda.
+
+## Documentação
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| [`docs/PLANO.md`](docs/PLANO.md) | Plano de implementação: arquitetura, fases, prompts e commits |
+| [`docs/specs/`](docs/specs/README.md) | O que cada fase entrega e como provar; contratos em `00-contratos.md` |
+| [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) | Guia passo a passo: Learner Lab, credenciais, AWS CLI, chave SSH |
+| [`docs/decisoes.md`](docs/decisoes.md) | Decisões tomadas e alternativas descartadas |
+| [`docs/uso-de-ia.md`](docs/uso-de-ia.md) | O que foi feito com IA, por arquivo |
+| [`CLAUDE.md`](CLAUDE.md) | Regras do projeto para o Claude Code |
+
+## Estrutura
+
+```
+comum/                  configuração por variável de ambiente, clientes boto3 com prazo, ids
+servico_entrada/        API FastAPI + consumidor de eventos (dono da tabela "pedidos")
+servico_processamento/  supervisor + processos trabalhadores (dono de "resultados")
+cliente/                CLI com Idempotency-Key e retentativas
+frontend/               React + TypeScript + Leaflet (Fase 4B)
+ingestao/               INPE + IBGE → Parquet/GeoJSON → S3
+infra/                  CloudFormation e user data
+scripts/                implantar, religar, pausar, verificar segredos...
+tests/                  testes automatizados (pytest)
+docs/                   plano, specs, guias, decisões, medições
+```
+
+## Preparação do ambiente (cada integrante)
+
+Ubuntu 24.04 com CPython 3.12 (o código também roda em 3.11).
+
+**1. Ferramentas do sistema**
+
+```bash
+sudo apt update
+sudo apt install -y git make jq unzip curl python3-venv python3-pip
+curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
+unzip awscliv2.zip && sudo ./aws/install
+aws --version && python3 --version
+```
+
+**2. Ambiente Python e testes**
+
+```bash
+make venv     # cria .venv com python3.12 e instala as dependências fixas
+make test     # roda os testes
+```
+
+Se o seu `python3` não for o 3.12, ou se o `make venv` reclamar de `ensurepip`, instale o pacote do venv da versão (`sudo apt install python3.12-venv`) ou use o 3.11: `make test PYTHON=python3.11`.
+
+**3. Hook contra credenciais no Git** (uma vez, na raiz do repositório)
+
+```bash
+ln -sf ../../scripts/verificar_segredos.sh .git/hooks/pre-commit
+make verificar-segredos
+```
+
+A partir daí, todo `git commit` é bloqueado se o índice tiver uma chave `AKIA…`/`ASIA…`, um nome de credencial da AWS ou um arquivo `.pem`.
+
+**4. Acesso ao Learner Lab**
+
+Siga o guia [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) até `aws sts get-caller-identity` funcionar.
+
+## Regras rápidas
+
+- Nenhuma credencial no repositório. Na AWS, os serviços usam o papel `LabRole` (perfil `LabInstanceProfile`).
+- Nenhum recurso AWS criado à mão: só pelos scripts de `infra/` e `scripts/`.
+- Uma branch por fase e merge na `main` por pull request revisado por outro integrante.

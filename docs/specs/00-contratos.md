@@ -283,6 +283,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 
 | Variável | Padrão local | Uso |
 | --- | --- | --- |
+| `AMBIENTE` | `local` | `local` usa os padrões desta tabela; `aws` exige tabelas, filas, buckets, `INSTANCIA_ID` e `AZ` e falha com erro claro se faltar alguma (RF-0.3, decisão D-0.2) |
 | `AWS_REGION` | `us-east-1` | |
 | `TABELA_PEDIDOS`, `TABELA_RESULTADOS`, `TABELA_TRABALHADORES` | saída da stack | |
 | `FILA_TAREFAS_URL`, `FILA_EVENTOS_URL` | saída da stack | |
@@ -296,7 +297,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 | `DPI_MAPA` | `150` | Calibração da carga (Fase 2 e 6) |
 | `CAMADA_DENSIDADE` | `0` | `1` liga a camada KDE |
 | `TIMEOUT_CONEXAO_S` / `TIMEOUT_LEITURA_S` | `2` / `5` | Clientes boto3 |
-| `MAX_TENTATIVAS` | `4` | |
+| `MAX_TENTATIVAS` | `4` | Total de chamadas, incluindo a primeira (`total_max_attempts` do botocore, D-0.6) |
 | `INSTANCIA_ID`, `AZ` | do IMDSv2, ou `local-…` / `local` | |
 
 ## C-8. Prazos e tentativas
@@ -304,7 +305,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 | Chamada | Conexão | Leitura | Tentativas | Espera |
 | --- | --- | --- | --- | --- |
 | Cliente CLI e front-end → API | 3 s | 10 s | 4 no total | 0,5 s, 1 s, 2 s + variação aleatória de até 50% |
-| API e trabalhador → DynamoDB, S3 | 2 s | 5 s | botocore `standard`, `max_attempts` 4 | exponencial com variação (botocore) |
+| API e trabalhador → DynamoDB, S3 | 2 s | 5 s | botocore `standard`, `total_max_attempts` 4 (4 chamadas no total) | exponencial com variação (botocore) |
 | Trabalhador → `ReceiveMessage` | 2 s | 25 s | idem | idem |
 | API → `SendMessageBatch` | 2 s | 5 s | idem + reenvio das entradas em `Failed` | idem |
 | Ingestão → INPE e IBGE | 10 s | 60 s | 4 | 1 s, 2 s, 4 s |

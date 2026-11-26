@@ -21,7 +21,7 @@ Os dois serviços em instâncias EC2, duas zonas, atrás de ALB (entrada) e cons
   - launch templates com `LabInstanceProfile`, chave `vockey`, IMDSv2 obrigatório (`HttpTokens: required`) e `CreditSpecification` do parâmetro;
   - ASG da API 2/2/2 com health check `ELB` e período de carência de 300 s; ASG dos trabalhadores mín 2, máx 4, desejado 2, health check `EC2`; ambos nas duas sub-redes.
   - Saídas: DNS do ALB, nomes dos ASGs, ARN do target group.
-- **RF-5.3** `infra/user-data/api.sh` e `worker.sh`: instalam Python e `venv`, baixam o artefato com o papel da instância, instalam as dependências, escrevem `/etc/queimadas.env` (C-7, só nomes de recursos, `INSTANCIA_ID` e `AZ` do IMDSv2) e criam serviços systemd com `Restart=always` e `EnvironmentFile=/etc/queimadas.env`:
+- **RF-5.3** `infra/user-data/api.sh` e `worker.sh`: instalam Python e `venv`, baixam o artefato com o papel da instância, instalam as dependências, escrevem `/etc/queimadas.env` (C-7, só nomes de recursos, `AMBIENTE=aws`, `INSTANCIA_ID` e `AZ` do IMDSv2) e criam serviços systemd com `Restart=always` e `EnvironmentFile=/etc/queimadas.env`:
   - API: `queimadas-api.service` (uvicorn na 8000) e `queimadas-eventos.service` (consumidor de eventos);
   - trabalhador: `queimadas-worker.service` (supervisor), com `TimeoutStopSec=70` para caber o término da tarefa no `SIGTERM` (RF-4.1).
   Logs no journald. O user data termina gravando `/var/log/queimadas-pronto` com a versão do artefato.
