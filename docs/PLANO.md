@@ -13,7 +13,7 @@ Requisito principal: processar a carga mínima (focos de 1 ano no Pará, satéli
 1. Exporte este documento em Markdown, salve no repositório como `docs/PLANO.md` e copie as specs para `docs/specs/`. Todos os prompts abaixo mandam o Claude Code ler o plano e a spec da fase.
 2. Em cada fase, abra o Claude Code na raiz do repositório (Ubuntu) e cole o bloco "Prompt para o Claude Code" da fase.
 3. Só avance quando o "critério de saída" da fase estiver cumprido, testado e commitado.
-4. Ao fim de cada fase, o Claude Code atualiza `docs/decisoes.md` (decisões e alternativas descartadas) e `docs/uso-de-ia.md` (o que foi gerado com IA). Esses dois arquivos alimentam as seções 8 e 9 do documento de arquitetura.
+4. Ao fim de cada fase, o Claude Code atualiza `docs/decisoes.md` (decisões e alternativas descartadas) e escreve o rodapé `IA:` da mensagem de commit (o que foi gerado com IA). O arquivo de decisões alimenta a seção 8 do documento de arquitetura; os rodapés `IA:` dos commits (`git log`), a seção 9.
 
 **Plano e specs.** O plano diz como fazer cada fase: etapas, prompt, checklist e commit. A spec da fase, em `docs/specs/`, diz o que entregar e como provar: requisitos numerados (RF, RNF), critérios de aceitação (CA) e os contratos compartilhados de `docs/specs/00-contratos.md` (tabelas, mensagens SQS, respostas da API, chaves do S3). Um contrato só muda junto com a spec, no mesmo commit; se spec e prompt divergirem, o Claude Code para e pergunta à equipe.
 
@@ -206,7 +206,6 @@ queimadas-pa/
     ├── PLANO.md               # este plano
     ├── specs/                 # uma spec por fase + 00-contratos.md
     ├── decisoes.md            # decisões e alternativas descartadas
-    ├── uso-de-ia.md           # o que foi feito com IA, por arquivo
     ├── aws/                   # guias 00 a 05 + README
     ├── design/                # telas e HANDOFF_FRONTEND.md (resultado do Claude Design)
     ├── medicoes/              # CSVs e tabelas medidas
@@ -273,7 +272,7 @@ docs/specs/fase-0-ambiente.md. Ambiente: Ubuntu 24.04, CPython 3.12. Fase 0.
    - antes de escrever código, ler docs/specs/README.md, docs/specs/00-contratos.md
      e a spec da fase; um contrato (tabela, mensagem, endpoint, chave do S3) só
      muda junto com a spec; se a spec e o prompt divergirem, parar e perguntar;
-   - ao fim de cada fase, atualizar docs/decisoes.md e docs/uso-de-ia.md;
+   - ao fim de cada fase, atualizar docs/decisoes.md;
    - NUNCA executar comandos git que alterem o repositório (add, commit, push,
      pull, merge, rebase, switch/checkout de branch, tag, stash, reset) nem usar
      gh ou a API do GitHub (pull requests, issues, releases). Só leitura é
@@ -322,7 +321,7 @@ Critério de saída: `aws sts get-caller-identity` funciona para cada integrante
 - [ ] Guia `00-learner-lab-e-cli.md` seguido por todos, sem ajuda
 - [ ] `aws sts get-caller-identity` funcionando para todos
 - [ ] `make test` passando
-- [ ] `docs/decisoes.md` e `docs/uso-de-ia.md` criados
+- [ ] `docs/decisoes.md` criado
 
 **Mensagem de commit**
 
@@ -371,8 +370,7 @@ Fase 1, tudo local, sem AWS.
    INPE (normalizando acentos), os 10 municípios com mais focos.
 5. Testes pytest do parser e da contagem com polígonos sintéticos.
 
-Atualize docs/decisoes.md (satélite de referência, ano 2024, horário de Belém) e
-docs/uso-de-ia.md.
+Atualize docs/decisoes.md (satélite de referência, ano 2024, horário de Belém).
 ```
 
 Critério de saída: Parquet e GeoJSON gerados, 144 municípios, relatório de validação commitado. Os dados ficam fora do Git e são regerados pelo script.
@@ -647,7 +645,7 @@ A fase é dividida em 5 subfases, cada uma com branch, pull request e commit pr�
 - `docs/design/telas/*.png` — uma imagem por tela;
 - `docs/design/README.md` — links do design system e das telas.
 
-O uso do Claude Design é registrado em `docs/uso-de-ia.md`, para a seção 9 do documento.
+O uso do Claude Design é registrado no rodapé `IA:` do commit da 4B.1, para a seção 9 do documento.
 
 **Arquitetura do front-end (feature-based)**
 
@@ -863,7 +861,7 @@ feat(frontend): adiciona novo relatório e acompanhamento por zona
 - inclui instancia_id e az no evento municipio_concluido
 
 Refs: docs/PLANO.md, Fase 4B.3
-IA: Claude Code (ver docs/uso-de-ia.md)
+IA: Claude Code (arquivos e partes geradas listados aqui)
 ```
 
 #### Fase 4B.4 — Resultado, detalhe do município e histórico
@@ -1188,7 +1186,7 @@ O Claude Code gera `docs/handoff/HANDOFF_DOCUMENTACAO.md`, um arquivo autocontid
 
 **Etapas**
 
-1. Criar a branch `docs/fase-8-handoff-doc` e confirmar que `docs/decisoes.md`, `docs/uso-de-ia.md`, `docs/medicoes/` e `docs/custos.md` estão completos.
+1. Criar a branch `docs/fase-8-handoff-doc` e confirmar que `docs/decisoes.md`, os rodapés `IA:` dos commits, `docs/medicoes/` e `docs/custos.md` estão completos.
 2. Tirar as capturas de tela que o documento vai usar (CloudFormation, ASG em 2 zonas, target group, tabelas, filas, bucket) numa sessão com a stack de pé.
 3. Rodar o prompt abaixo e procurar `PENDENTE` no arquivo gerado; resolver cada um.
 4. Conferir por amostragem 3 números e 3 referências de arquivo/linha contra o repositório.
@@ -1201,7 +1199,7 @@ Prompt para o Claude Code:
 ```
 Fase 8. Leia docs/specs/fase-8-handoff-documentacao.md.
 Gere docs/handoff/HANDOFF_DOCUMENTACAO.md, autocontido: o Claude web não verá o
-repositório. Leia o código, infra/, scripts/, docs/decisoes.md, docs/uso-de-ia.md,
+repositório. Leia o código, infra/, scripts/, docs/decisoes.md, os rodapés IA: do git log,
 docs/medicoes/, docs/custos.md e docs/specs/ e extraia os fatos. Não invente números: onde faltar
 dado, escreva PENDENTE e diga como obtê-lo.
 
@@ -1225,7 +1223,7 @@ Estrutura obrigatória:
 7. Custos: valor por recurso, total, item mais caro, propostas de redução, link da
    calculadora.
 8. Alternativas descartadas (pelo menos 2), com o motivo, a partir de docs/decisoes.md.
-9. Uso de IA: ferramentas e em quais arquivos ou partes, a partir de docs/uso-de-ia.md.
+9. Uso de IA: ferramentas e em quais arquivos ou partes, a partir dos rodapés IA: dos commits (git log).
 Anexos: tempos de 1 e 2 instâncias (R2), lista de capturas de tela a incluir com o que
 cada uma prova, glossário curto.
 ```

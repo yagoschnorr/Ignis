@@ -47,7 +47,7 @@ Plano em `docs/PLANO.md`; o que cada fase entrega está em `docs/specs/`.
 ## Fim de cada fase
 
 1. Rodar `make test` e `make verificar-segredos` e mostrar a saída.
-2. Atualizar `docs/decisoes.md` (decisões, alternativas descartadas, pontos em aberto resolvidos) e `docs/uso-de-ia.md` (o que foi gerado com IA, por arquivo).
+2. Atualizar `docs/decisoes.md` (decisões, alternativas descartadas, pontos em aberto resolvidos). O uso de IA **não** tem arquivo próprio: fica no rodapé `IA:` da mensagem de commit do item 4, dizendo o que foi gerado com IA e o que a equipe decidiu ou conferiu.
 3. Listar cada critério de aceitação (`CA-<fase>.<n>`) da spec com a **prova** (saída de teste ou de comando) ou marcado como **pendente para a equipe**, dizendo o que falta.
 4. Listar os arquivos alterados e a mensagem de commit da fase (conforme `docs/PLANO.md`, Conventional Commits, com rodapé `IA:`) para o integrante responsável, junto com os comandos Git que ele deve rodar.
 
