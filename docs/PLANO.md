@@ -223,17 +223,18 @@ Cada fase segue a mesma ordem: **objetivo → spec → etapas → prompt → cri
 
 **Convenção de commits** ([Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/)): `<tipo>(<escopo>): <descrição no imperativo>`, linha em branco, corpo com o que mudou e rodapé. Tipos usados: `feat` (funcionalidade), `fix` (correção), `test` (testes), `docs` (documentação), `chore` (estrutura e ferramentas), `refactor` (mudança sem alterar comportamento). Escopos: `repo`, `ingestao`, `processamento`, `entrada`, `infra`, `falha`, `custos`, `handoff`.
 
-- Trabalhem numa branch por fase (`fase-0-ambiente`, `fase-1-ingestao`...) e juntem na `main` por pull request revisado por outro integrante.
+- Trabalhem numa branch por fase e juntem na `main` por pull request revisado por outro integrante.
+- **Nome da branch:** `<tipo>/<descricao-curta>`, em minúsculas, sem acento, palavras separadas por hífen. O tipo segue o tipo do commit: `feat` → `feature/`, `fix` → `fix/`, `docs` → `docs/`, `test` → `test/`, `chore` → `chore/`, `refactor` → `refactor/`. Branch de fase leva o número da fase na descrição (`feature/fase-1-ingestao`, `test/fase-6-falha-medicoes`); trabalho fora das fases, só a descrição (`fix/timeout-ingestao`, `docs/convencao-de-branches`). Decisão D-0.10 em `docs/decisoes.md`.
 - Commits menores durante a fase são bem-vindos; a mensagem indicada em cada fase é a do commit que fecha a fase.
 - O rodapé `IA:` registra o uso do Claude Code em cada fase e facilita a seção 9 do documento.
 
 **Quem faz o quê no Git.** Branches, commits, pull requests e merges são feitos sempre por um integrante, nunca pelo Claude Code. Combinem um responsável por fase. No fim de cada prompt, o Claude Code apenas lista os arquivos alterados e repete a mensagem de commit da fase para esse integrante conferir e executar, por exemplo:
 
 ```bash
-git switch -c fase-0-ambiente
+git switch -c feature/fase-1-ingestao
 git add -A && git status          # conferir o que entra no commit
 git commit                        # colar a mensagem de commit da fase
-git push -u origin fase-0-ambiente
+git push -u origin feature/fase-1-ingestao
 # abrir o pull request no GitHub e pedir revisão de outro integrante
 ```
 
@@ -248,7 +249,7 @@ Objetivo: todos os integrantes com o Ubuntu pronto, a AWS CLI falando com o Lear
 1. Cada integrante instala as ferramentas da seção 5 no seu Ubuntu.
 2. Um integrante cria o repositório privado da equipe, convida os demais e protege a branch `main` (merge só por pull request).
 3. Exportar este plano em Markdown, salvar como `docs/PLANO.md`, copiar as specs para docs/specs/ e fazer o primeiro commit na `main`.
-4. Criar a branch `fase-0-ambiente` e rodar o prompt abaixo no Claude Code.
+4. Criar a branch `chore/fase-0-ambiente` e rodar o prompt abaixo no Claude Code. (Na prática, a Fase 0 foi commitada direto na `main`; ver D-0.10.)
 5. Todos leem `CLAUDE.md`, `Makefile`, `comum/config.py` e `comum/aws.py` e ajustam o que não entenderem.
 6. Cada integrante segue o guia `docs/aws/00-learner-lab-e-cli.md` no próprio computador até o `aws sts get-caller-identity` funcionar.
 7. Testar o hook: tentar commitar um arquivo com `ASIA` falso e confirmar que o commit é bloqueado.
@@ -337,7 +338,7 @@ Objetivo: ter os focos do Pará de 2024 e a malha dos 144 municípios limpos, va
 
 **Etapas**
 
-1. Criar a branch `fase-1-ingestao` e rodar o prompt abaixo.
+1. Criar a branch `feature/fase-1-ingestao` e rodar o prompt abaixo.
 2. Quando o Claude Code imprimir o cabeçalho e as 5 linhas reais do CSV, conferir com a equipe antes de deixar ele escrever o parser.
 3. Rodar `baixar_focos.py --ano 2024 --fonte estado`, depois `baixar_malha.py` e `preparar.py`.
 4. Ler `docs/medicoes/validacao_dados_2024.md`: 144 municípios, focos fora do Pará e concordância com a coluna `municipio`. Investigar se a concordância for baixa.
@@ -402,7 +403,7 @@ Objetivo: a função que processa um município, testada, e a primeira medição
 
 **Etapas**
 
-1. Criar a branch `fase-2-processamento` e rodar o prompt abaixo.
+1. Criar a branch `feature/fase-2-processamento` e rodar o prompt abaixo.
 2. Ler `processar_municipio` linha a linha: é o trecho mais cobrado na arguição.
 3. Abrir 3 mapas PNG (um município grande, um pequeno e um sem focos) e conferir visualmente contorno, pontos e título.
 4. Rodar `scripts/bench_local.py` e comparar os tempos com 1, 2 e 4 processos.
@@ -462,7 +463,7 @@ Objetivo: primeira vez na AWS. Criar por script S3, DynamoDB e SQS, testar os li
 
 **Etapas**
 
-1. Criar a branch `fase-3-dados-entrada`, iniciar o Learner Lab e atualizar `~/.aws/credentials`.
+1. Criar a branch `feature/fase-3-dados-entrada`, iniciar o Learner Lab e atualizar `~/.aws/credentials`.
 2. Rodar o prompt abaixo e revisar o `dados.yaml` antes da primeira implantação.
 3. Rodar `scripts/implantar_dados.sh` e acompanhar a criação na aba Events do CloudFormation.
 4. Conferir no console: os 2 buckets, as 3 tabelas e as 2 filas com suas DLQs.
@@ -553,7 +554,7 @@ Objetivo: o fluxo inteiro de um pedido funcionando, com a API e dois trabalhador
 
 **Etapas**
 
-1. Criar a branch `fase-4-processamento-eventos`, iniciar o lab e confirmar que a stack de dados está de pé.
+1. Criar a branch `feature/fase-4-processamento-eventos`, iniciar o lab e confirmar que a stack de dados está de pé.
 2. Esvaziar a fila `tarefas` (sobras da Fase 3) e rodar o prompt abaixo.
 3. Revisar a ordem do trabalhador: conferir resultado → calcular → gravar → evento → apagar mensagem.
 4. Abrir 3 terminais: API + consumidor de eventos, trabalhador 1 e trabalhador 2.
@@ -678,7 +679,7 @@ Cada feature tem `components/`, `hooks/`, `api.ts` (chamadas da feature), `types
 
 **Etapas**
 
-1. Criar a branch `fase-4b1-base` e rodar o prompt abaixo.
+1. Criar a branch `feature/fase-4b1-base` e rodar o prompt abaixo.
 2. Conferir a árvore de `frontend/src/` contra a arquitetura acima e testar a regra do ESLint importando, de propósito, um arquivo interno de outra feature.
 3. Comparar `tokens.css` e os componentes de `shared/ui/` com o handoff.
 4. Rodar `npm run dev` e comparar o layout vazio (barra, trilho, painel) com as telas do design.
@@ -737,7 +738,7 @@ feat(frontend): cria base feature-based com tokens e cliente da API
 
 **Etapas**
 
-1. Criar a branch `fase-4b2-mapa`, iniciar o lab e subir a API e os trabalhadores locais.
+1. Criar a branch `feature/fase-4b2-mapa`, iniciar o lab e subir a API e os trabalhadores locais.
 2. Rodar o prompt abaixo e revisar os ajustes no back-end antes de testar a tela.
 3. Gerar um pedido de 2024 pelo CLI e conferir no S3 os dois GeoJSON da consolidação.
 4. Abrir o front e conferir o mapa público: coroplético, pontos, legenda, camadas de fundo, atribuições e o aviso "atualizado há X min".
@@ -801,7 +802,7 @@ feat(frontend): adiciona mapa do Pará com coroplético e focos
 
 **Etapas**
 
-1. Criar a branch `fase-4b3-acompanhamento` e subir a API e 2 trabalhadores locais contra a AWS.
+1. Criar a branch `feature/fase-4b3-acompanhamento` e subir a API e 2 trabalhadores locais contra a AWS.
 2. Rodar o prompt abaixo e revisar o ajuste do consumidor de eventos (progresso por zona).
 3. Enviar um pedido de 2024 pela tela, ver a barra subir e os municípios ganharem cor no mapa.
 4. Dar `kill -9` num trabalhador no meio e ver o cartão da zona virar "sem resposta" e o pedido terminar.
@@ -869,7 +870,7 @@ IA: Claude Code (ver docs/uso-de-ia.md)
 
 **Etapas**
 
-1. Criar a branch `fase-4b4-resultado` e rodar o prompt abaixo.
+1. Criar a branch `feature/fase-4b4-resultado` e rodar o prompt abaixo.
 2. Com um pedido concluído, conferir métricas, ranking e downloads.
 3. Abrir o detalhe de 3 municípios pelo popup do mapa e pelo ranking; conferir o total com `resumo.csv`.
 4. Abrir o histórico e reabrir um pedido antigo.
@@ -921,7 +922,7 @@ feat(frontend): adiciona resultado, detalhe do município e histórico
 
 **Etapas**
 
-1. Criar a branch `fase-4b5-integracao` e rodar o prompt abaixo.
+1. Criar a branch `feature/fase-4b5-integracao` e rodar o prompt abaixo.
 2. Rodar `npm run build` e abrir `http://localhost:8000/` com a API local: a página tem de funcionar sem o servidor do Vite.
 3. Fazer o fluxo inteiro só pelo teclado (formulário, painéis, tabela).
 4. Revisar a lista de diferenças em relação ao design e decidir em equipe o que fica.
@@ -974,7 +975,7 @@ Objetivo: os dois serviços rodando em instâncias, em duas zonas, criados e rem
 
 **Etapas**
 
-1. Criar a branch `fase-5-infra-app`, iniciar o lab e anotar o saldo de crédito.
+1. Criar a branch `feature/fase-5-infra-app`, iniciar o lab e anotar o saldo de crédito.
 2. Rodar o prompt abaixo e revisar o `app.yaml` com atenção aos security groups e ao `LabInstanceProfile`.
 3. Rodar `make implantar` e acompanhar a aba Events do CloudFormation até `CREATE_COMPLETE`.
 4. Conferir no console: 4 instâncias (2 por zona), target group com 2 instâncias saudáveis e os 2 grupos de Auto Scaling.
@@ -1059,7 +1060,7 @@ Objetivo: provar e medir o R2 e o R5 exatamente como a lauda vai cobrar ao vivo.
 
 **Etapas**
 
-1. Criar a branch `fase-6-falha-medicoes`, iniciar o lab e rodar `make religar`.
+1. Criar a branch `test/fase-6-falha-medicoes`, iniciar o lab e rodar `make religar`.
 2. Rodar o prompt abaixo e revisar como `teste_falha.sh` escolhe a instância e mede T0 e T1.
 3. Rodar `scripts/medir_desempenho.sh` (1 e depois 2 instâncias, 3 execuções cada).
 4. Se o pedido com 2 instâncias durar menos de 30 s, aumentar o trabalho real e medir de novo.
@@ -1127,7 +1128,7 @@ Objetivo: fechar o R7, o R8 e o README, e deixar a remoção total pronta para d
 
 **Etapas**
 
-1. Criar a branch `fase-7-custos-readme` e rodar o prompt abaixo.
+1. Criar a branch `docs/fase-7-custos-readme` e rodar o prompt abaixo.
 2. Seguindo `docs/custos.md`, um integrante lança cada recurso na AWS Pricing Calculator (us-east-1), salva a estimativa e cola o link e os valores no arquivo.
 3. Identificar o item mais caro e escolher em equipe as propostas de redução.
 4. Um integrante que não escreveu o código segue o README do zero numa sessão nova e anota onde travou.
@@ -1187,7 +1188,7 @@ O Claude Code gera `docs/handoff/HANDOFF_DOCUMENTACAO.md`, um arquivo autocontid
 
 **Etapas**
 
-1. Criar a branch `fase-8-handoff-doc` e confirmar que `docs/decisoes.md`, `docs/uso-de-ia.md`, `docs/medicoes/` e `docs/custos.md` estão completos.
+1. Criar a branch `docs/fase-8-handoff-doc` e confirmar que `docs/decisoes.md`, `docs/uso-de-ia.md`, `docs/medicoes/` e `docs/custos.md` estão completos.
 2. Tirar as capturas de tela que o documento vai usar (CloudFormation, ASG em 2 zonas, target group, tabelas, filas, bucket) numa sessão com a stack de pé.
 3. Rodar o prompt abaixo e procurar `PENDENTE` no arquivo gerado; resolver cada um.
 4. Conferir por amostragem 3 números e 3 referências de arquivo/linha contra o repositório.
@@ -1258,7 +1259,7 @@ O Claude Code gera `docs/handoff/HANDOFF_SLIDES.md` com o roteiro dos 10 minutos
 
 **Etapas**
 
-1. Criar a branch `fase-9-handoff-slides` e rodar o prompt abaixo.
+1. Criar a branch `docs/fase-9-handoff-slides` e rodar o prompt abaixo.
 2. Dividir as 6 partes da apresentação entre os integrantes e preencher o campo "quem fala".
 3. Subir o handoff no Claude web e montar os slides.
 4. Cada integrante estuda o banco de perguntas, principalmente as partes que não vai apresentar.

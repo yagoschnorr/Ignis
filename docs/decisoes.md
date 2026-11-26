@@ -77,3 +77,11 @@ As decisões de arquitetura são da equipe (lauda, seção 8). Tudo o que aparec
 - **Limite conhecido:** arquivos ainda não adicionados (`git add`) não são verificados. O hook de pre-commit cobre isso, porque roda depois do `git add`.
 - **Alternativas descartadas:** ferramentas prontas (gitleaks, detect-secrets): mais completas, mas são mais uma dependência e mais difíceis de explicar na arguição.
 - **Situação:** proposta.
+
+### D-0.10 Padrão de nome das branches
+
+- **Decisão:** `<tipo>/<descricao-curta>`, em minúsculas, sem acento, com hífens. O prefixo segue o tipo do commit (Conventional Commits): `feat` → `feature/`, `fix` → `fix/`, `docs` → `docs/`, `test` → `test/`, `chore` → `chore/`, `refactor` → `refactor/`. Branch de fase leva o número da fase (`feature/fase-1-ingestao`, `test/fase-6-falha-medicoes`, `docs/fase-8-handoff-doc`); trabalho fora das fases usa só a descrição (`fix/timeout-ingestao`).
+- **Por quê:** pedido da equipe; o prefixo mostra o tipo de mudança na lista de branches e nos pull requests, e casa com o tipo do commit que fecha a fase.
+- **Onde foi aplicado:** seção 6 e etapas de cada fase em `docs/PLANO.md`; regra em `CLAUDE.md`.
+- **Registro:** a Fase 0 foi commitada direto na `main` (commit `73287f1`), antes desta convenção. Daqui em diante, tudo entra por branch e pull request.
+- **Situação:** confirmada pela equipe.

@@ -42,6 +42,7 @@ Plano em `docs/PLANO.md`; o que cada fase entrega está em `docs/specs/`.
 - **NUNCA usar `gh` nem a API do GitHub** (pull requests, issues, releases, comentários).
 - Permitido só ler: `git status`, `git diff`, `git log`, `git show`, `git grep`, `git ls-files`.
 - Quando algo de Git/GitHub for necessário, **parar** e entregar ao integrante responsável os comandos exatos, a lista de arquivos e a mensagem de commit sugerida. O integrante revisa e executa.
+- **Nome de branch** nos comandos entregues: `<tipo>/<descricao-curta>` (minúsculas, sem acento, hífens). Tipo do commit → prefixo: `feat` → `feature/`, `fix` → `fix/`, `docs` → `docs/`, `test` → `test/`, `chore` → `chore/`, `refactor` → `refactor/`. Branch de fase usa o nome que está nas etapas da fase em `docs/PLANO.md` (ex.: `feature/fase-1-ingestao`).
 
 ## Fim de cada fase
 
