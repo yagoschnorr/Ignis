@@ -102,6 +102,22 @@ Ao fim de cada subfase, passam `npm run typecheck`, `npm run lint`, `npm run tes
 - **Fundos:** Esri Light Gray Canvas (claro, padrão) e Esri World Imagery (satélite), com as atribuições das fontes. O fundo e as camadas escolhidos ficam em `localStorage` (`ignis.camadas`).
 - **Panes do Leaflet:** `focos` (450), `selecao` (440), `limites` (430) e `coropletico` (420). Controles, legenda e crédito são React por cima do mapa.
 
+## Rotas (4B.3)
+
+Rotas por hash (D-4B3.2), em `app/rotas.ts`: `#/` (mapa público), `#/novo`, `#/pedidos/<id>`, `#/historico` e `#/sobre`. Recarregar a página ou colar o link de um pedido funciona em qualquer servidor.
+
+## Features `novo-relatorio` e `acompanhamento` (4B.3)
+
+- **`novo-relatorio`** exporta `PainelNovoRelatorio` (telas 2 e 8a):
+  - validação local em `validacao.ts`, com as mensagens do handoff;
+  - POST com a `Idempotency-Key` gerada por `crypto.randomUUID()` uma vez por envio, repetida nas tentativas e no "tentar de novo" sem mudar o período;
+  - clique duplo ignorado.
+- **`acompanhamento`** exporta `useAcompanhamento(pedidoId)` e `PainelAcompanhamento` (telas 3 e 4):
+  - `useAcompanhamento` consulta a cada 2 s e para em CONCLUIDO, FALHOU, num 404 ou com a aba oculta;
+  - as regras das zonas ficam em `zonas.ts` (sem resposta = mais de 15 s sem concluir município, pelo relógio do servidor).
+- **No `app/`:** o pedido lido pelo `useAcompanhamento` vai para o mapa como `andamento`. Os municípios concluídos são pintados pela classe; os outros, hachurados. A barra superior mostra o estado do pedido e o trilho acende o ponto do item "Pedido".
+- **Para simular as duas zonas localmente:** `AZ=us-east-1a NUM_PROCESSOS=2 make trabalhador` num terminal e `AZ=us-east-1b NUM_PROCESSOS=2 make trabalhador` em outro.
+
 ## Componentes de `shared/ui/` (4B.1)
 
 | Componente | Handoff | Estados |
@@ -125,7 +141,12 @@ Lista mantida até a 4B.5 (RF-4B5.2). Cada item fica com o motivo e a aprovaçã
 | Onde | Diferença | Motivo | Situação |
 | --- | --- | --- | --- |
 | Barra superior | Símbolo da marca com o ícone `Flame` do lucide | O handoff descreve o símbolo (32 px) mas não traz o arquivo | Proposta (D-4B1.6) |
-| Campo de data | Só a data (dd/mm/aaaa), sem hora | A API recebe dias inteiros (C-6.1, D-1.3); o handoff desenha dd/mm/aaaa hh:mm | A decidir na 4B.3 (D-4B1.5) |
+| Campo de data | Só a data (dd/mm/aaaa), sem hora | A API recebe dias inteiros (C-6.1, D-1.3); o handoff desenha dd/mm/aaaa hh:mm | Confirmada (D-4B3.1) |
+| Rotas | `#/pedidos/<id>` em vez de `/relatorios/:id` | Os caminhos do handoff são os mesmos da API | Confirmada (D-4B3.2) |
+| Cartão de zona | Sem "tarefas em andamento" | Viria da tabela `trabalhadores`, que a entrada não lê (C-1) | Proposta (D-4B3.4) |
+| Barra pausada | "Pausado: realocando as tarefas da {zona}." sem o número de tarefas | O número de tarefas da zona não é conhecido pela entrada | Proposta (D-4B3.4) |
+| Mapa durante o pedido | Sem contorno tracejado nos municípios "processando agora" | Também viria da tabela `trabalhadores` | Proposta (D-4B3.4) |
+| Campo de data (Firefox) | Dois ícones de calendário | O seletor nativo do Firefox mostra o próprio ícone | Registro (D-4B3.7) |
 | Fundo claro do mapa | Esri World Light Gray Canvas, em vez do CARTO Positron | O CARTO passou a exigir chave de API; o fundo da Esri traz nomes de países | Confirmada (D-4B2.3) |
 | Popup | Abre no ponto clicado, sem o gráfico mensal | O centroide pode cair fora do município; o gráfico entra com o detalhe (4B.4) | Proposta (D-4B2.4) |
 | Pontos dos focos | Com os dados reais, cobrem boa parte do sul do Pará | As telas usam poucos pontos fictícios | Registro (D-4B2.5) |

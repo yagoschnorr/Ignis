@@ -91,6 +91,15 @@
   background: var(--map-sem-focos);
 }
 
+/* Amostra da hachura dos pendentes (mesmas cores do <pattern> do mapa). */
+.pendente {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--map-limite) 0 var(--border-hair),
+    var(--map-pendente) var(--border-hair) var(--space-1)
+  );
+}
+
 .ponto {
   flex: none;
   width: var(--space-3);

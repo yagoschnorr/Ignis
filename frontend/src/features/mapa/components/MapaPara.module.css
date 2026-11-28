@@ -22,6 +22,12 @@
   pointer-events: none;
 }
 
+/* Município ainda não processado: hachura do <pattern id="ignis-hachura"> (handoff 4.3). */
+.mapa :global(.mun-pendente) {
+  fill: url(#ignis-hachura);
+  fill-opacity: 1;
+}
+
 /* ---- Atribuição e escala (handoff 2.12 e 4.5) ---- */
 .mapa :global(.leaflet-control-attribution) {
   background: var(--atribuicao-bg);

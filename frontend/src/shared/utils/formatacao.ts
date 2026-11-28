@@ -86,3 +86,20 @@ export function formatarRelativo(segundos: number): string {
   if (s < 3600) return `há ${Math.floor(s / 60)} min`;
   return `há ${Math.floor(s / 3600)} h`;
 }
+
+const formatoIso = new Intl.DateTimeFormat("en-CA", {
+  timeZone: FUSO,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Data de hoje no horário de Belém, no formato do contrato (AAAA-MM-DD). */
+export function hojeEmBelem(agora: Date = new Date()): string {
+  return formatoIso.format(agora);
+}
+
+/** Diferença em segundos entre dois instantes ISO (b − a). */
+export function segundosEntre(a: string, b: string): number {
+  return (new Date(b).getTime() - new Date(a).getTime()) / 1000;
+}

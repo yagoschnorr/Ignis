@@ -46,3 +46,11 @@ describe("formatação pt-BR", () => {
     expect(formatarRelativo(7300)).toBe("há 2 h");
   });
 });
+
+describe("datas de controle", () => {
+  it("hoje em Belém, mesmo quando em UTC já é o dia seguinte", async () => {
+    const { hojeEmBelem, segundosEntre } = await import("./formatacao");
+    expect(hojeEmBelem(new Date("2026-11-28T02:00:00Z"))).toBe("2026-11-27");
+    expect(segundosEntre("2026-11-27T12:00:00.000Z", "2026-11-27T12:00:16.000Z")).toBe(16);
+  });
+});

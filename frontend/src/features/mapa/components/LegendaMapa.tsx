@@ -13,11 +13,19 @@ interface Props {
   carregando?: boolean;
   /** Sem relatório para mostrar: a legenda começa recolhida (tela 1, estado vazio). */
   recolhidaNoInicio?: boolean;
+  /** Pedido em andamento: mostra "Ainda não processado" (handoff 2.11). */
+  comPendentes?: boolean;
 }
 
-function Extras() {
+function Extras({ comPendentes, curto }: { comPendentes: boolean; curto: boolean }) {
   return (
     <ul className={estilos.extras}>
+      {comPendentes ? (
+        <li>
+          <span className={`${estilos.amostra} ${estilos.pendente}`} aria-hidden="true" />
+          {curto ? "Não processado" : "Ainda não processado"}
+        </li>
+      ) : null}
       <li>
         <span className={`${estilos.amostra} ${estilos.semFocos}`} aria-hidden="true" />
         Sem focos
@@ -37,6 +45,7 @@ export function LegendaMapa({
   periodo,
   carregando = false,
   recolhidaNoInicio = false,
+  comPendentes = false,
 }: Props) {
   const [recolhida, setRecolhida] = useState(recolhidaNoInicio);
 
@@ -84,7 +93,7 @@ export function LegendaMapa({
             </li>
           ))}
         </ul>
-        <Extras />
+        <Extras comPendentes={comPendentes} curto />
       </section>
     );
   }
@@ -119,7 +128,7 @@ export function LegendaMapa({
         ))}
       </ul>
       <hr className={estilos.divisor} />
-      <Extras />
+      <Extras comPendentes={comPendentes} curto={false} />
       {periodo ? (
         <p className={estilos.periodo}>
           Período: <strong className="tnum">{formatarPeriodo(periodo.inicio, periodo.fim)}</strong>{" "}

@@ -51,7 +51,7 @@ def nuvem(monkeypatch):
         dynamodb.put_item(TableName=TABELA, Item=para_dynamo({
             "pedido_id": PEDIDO, "status": "RECEBIDO", "data_inicio": "2024-01-01",
             "data_fim": "2024-12-31", "satelite": "referencia", "criado_em": "2026-11-27T12:00:00.000Z",
-            "tarefas_publicadas": True, "zonas": {}}))
+            "tarefas_publicadas": True, "zonas": {}, "municipios": {}}))
         yield {"dynamodb": dynamodb, "sqs": sqs, "s3": s3, "tarefas": tarefas, "eventos": eventos,
                "cfg": config.carregar()}
         aws.limpar_clientes()
@@ -64,10 +64,10 @@ def entregar(nuvem, evento):
     return consumidor_eventos.tratar_mensagem(nuvem["dynamodb"], nuvem["sqs"], nuvem["cfg"], mensagem)
 
 
-def concluido(cod, pedido=PEDIDO):
+def concluido(cod, pedido=PEDIDO, az="local", em="2026-11-27T12:00:01.000Z", total=1, instancia="i-1"):
     return {"versao": 1, "tipo": "municipio_concluido", "pedido_id": pedido, "cod_ibge": cod,
-            "nome": cod, "total_focos": 1, "instancia_id": "i-1", "az": "local",
-            "concluido_em": "2026-11-27T12:00:01.000Z"}
+            "nome": f"Município {cod}", "total_focos": total, "instancia_id": instancia, "az": az,
+            "concluido_em": em}
 
 
 def consolidado(total=144, chaves=CHAVES):
@@ -101,6 +101,30 @@ def test_primeiro_municipio_leva_a_processando(nuvem):
     assert atual["status"] == "PROCESSANDO"
     assert atual["municipios_concluidos"] == {CODIGOS[0]}
     assert atual["processando_em"]
+
+
+def test_municipio_concluido_guarda_zona_e_total_por_municipio(nuvem):
+    """4B.3: o mapa durante o pedido pinta pela classe e conta por zona."""
+    entregar(nuvem, concluido(CODIGOS[0], az="us-east-1a", total=7356))
+    entregar(nuvem, concluido(CODIGOS[1], az="us-east-1b", total=0))
+    entregar(nuvem, concluido(CODIGOS[0], az="us-east-1a", total=7356))   # repetido: nada muda
+    atual = pedido(nuvem)
+    assert atual["municipios"] == {CODIGOS[0]: {"az": "us-east-1a", "total_focos": 7356},
+                                   CODIGOS[1]: {"az": "us-east-1b", "total_focos": 0}}
+    assert len(atual["municipios_concluidos"]) == 2
+
+
+def test_zona_guarda_o_ultimo_municipio_concluido_e_evento_atrasado_nao_sobrescreve(nuvem):
+    """CA-4B3.6: o evento mais velho chega depois e não apaga o mais novo da zona."""
+    entregar(nuvem, concluido(CODIGOS[0], az="us-east-1a", em="2026-11-27T12:00:10.000Z", instancia="i-a"))
+    entregar(nuvem, concluido(CODIGOS[1], az="us-east-1a", em="2026-11-27T12:00:05.000Z", instancia="i-a"))
+    entregar(nuvem, concluido(CODIGOS[2], az="us-east-1b", em="2026-11-27T12:00:07.000Z", instancia="i-b"))
+    atual = pedido(nuvem)
+    assert atual["zonas"]["us-east-1a"] == {"instancia_id": "i-a", "cod_ibge": CODIGOS[0],
+                                           "nome": f"Município {CODIGOS[0]}", "em": "2026-11-27T12:00:10.000Z"}
+    assert atual["zonas"]["us-east-1b"]["cod_ibge"] == CODIGOS[2]
+    # O atrasado não travou o progresso: os 3 contam.
+    assert len(atual["municipios_concluidos"]) == 3
 
 
 def test_144_municipios_enviam_consolidar_uma_vez_e_levam_a_consolidando(nuvem):
@@ -190,6 +214,17 @@ def gravar_resumo(nuvem):
                   {"cod_ibge": "1500000", "nome": "A", "total_focos": 10, "focos_por_mes": {"2024-01": 10},
                    "png_chave": f"resultados/{PEDIDO}/municipios/1500000.png"}]}
     nuvem["s3"].put_object(Bucket=BUCKET, Key=CHAVES["resumo_json"], Body=json.dumps(resumo).encode())
+
+
+def test_get_relatorio_devolve_municipios_e_zonas(api, nuvem):
+    """C-6.2 (4B.3): municipios_concluidos, municipios {az, total_focos} e zonas."""
+    entregar(nuvem, concluido(CODIGOS[0], az="us-east-1a", total=12))
+    corpo = api.get(f"/relatorios/{PEDIDO}").json()
+    assert corpo["municipios_concluidos"] == [CODIGOS[0]]
+    assert corpo["municipios"] == {CODIGOS[0]: {"az": "us-east-1a", "total_focos": 12}}
+    assert corpo["zonas"]["us-east-1a"]["nome"] == f"Município {CODIGOS[0]}"
+    assert corpo["progresso"] == {"concluidos": 1, "total": 144}
+    assert corpo["status"] == "PROCESSANDO"
 
 
 def test_resultado_antes_de_concluir_da_409(api):

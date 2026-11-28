@@ -61,6 +61,9 @@ const FUNDOS = {
 
 const AVISO_SATELITE = "O satélite não carregou. Voltamos ao mapa claro.";
 
+// id do <pattern> da hachura (CSS .mun-pendente em MapaPara.module.css).
+const ID_HACHURA = "ignis-hachura";
+
 // Folga entre o popup e o que está por cima do mapa (handoff 2.13: 12 px).
 const FOLGA_POPUP = 12;
 
@@ -75,6 +78,11 @@ interface Props {
   tituloLegenda?: string;
   /** "Ver detalhes" no popup. O app/ liga ao detalhe do município (4B.4). */
   onVerDetalhes?: (codIbge: string) => void;
+  /**
+   * Pedido em andamento (4B.3): municípios já concluídos com o total de cada um.
+   * Eles aparecem pintados pela classe; os outros, hachurados ("Ainda não processado").
+   */
+  andamento?: Record<string, { total_focos: number }> | null;
 }
 
 type Selecionado = MunicipioSelecionado & { posicaoNoMapa: L.LatLng };
@@ -87,6 +95,7 @@ export function MapaPara({
   painel = "fechado",
   tituloLegenda = "Focos por município",
   onVerDetalhes,
+  andamento = null,
 }: Props) {
   const [mapa, setMapa] = useState<L.Map | null>(null);
   const [camadas, mudarCamadas] = useCamadas();
@@ -99,6 +108,7 @@ export function MapaPara({
   const malha = useMalhaEstatica();
   const municipios = dados?.municipios ?? malha?.municipios ?? null;
   const comContagem = dados !== null;
+  const emAndamento = !comContagem && andamento !== null;
   const satelite = camadas.fundo === "satelite";
 
   // Posição de cada município no ranking (empate fica na mesma posição).
@@ -164,28 +174,55 @@ export function MapaPara({
     }
   }, [mudarCamadas]);
 
+  // Total de cada município: do relatório concluído ou, durante o pedido, do andamento.
+  const totalDe = useCallback(
+    (feicao?: FeicaoMunicipio): number | undefined => {
+      if (!feicao) return undefined;
+      if (comContagem) return feicao.properties.total_focos;
+      return andamento?.[feicao.properties.cod_ibge]?.total_focos;
+    },
+    [comContagem, andamento],
+  );
+
   // Estilo de cada município (handoff 4.3). As cores vêm dos tokens.
   const estilo = useCallback(
     (feicao?: FeicaoMunicipio) => {
-      const total = feicao?.properties.total_focos;
-      const pintar = comContagem && camadas.coropletico && total !== undefined;
-      return {
-        fillColor:
-          total !== undefined ? lerToken(tokenDaClasse(total)) : lerToken("--map-sem-focos"),
-        fillOpacity: !pintar ? 0 : satelite ? (total === 0 ? 0 : 0.9) : 1,
+      const total = totalDe(feicao);
+      const limites = {
         color: lerToken(satelite ? "--map-limite-sat" : "--map-limite"),
         opacity: satelite ? 0.7 : 1,
         weight: camadas.limites ? 1 : 0,
       };
+      // Pedido em andamento e município ainda sem resultado: hachura (classe CSS mun-pendente).
+      if (emAndamento && total === undefined) {
+        return {
+          ...limites,
+          fillColor: lerToken("--map-pendente"),
+          fillOpacity: 1,
+          className: "mun-pendente",
+        };
+      }
+      const pintar = (comContagem || emAndamento) && camadas.coropletico && total !== undefined;
+      return {
+        ...limites,
+        fillColor:
+          total !== undefined ? lerToken(tokenDaClasse(total)) : lerToken("--map-sem-focos"),
+        fillOpacity: !pintar ? 0 : satelite ? (total === 0 ? 0 : 0.9) : 1,
+      };
     },
-    [comContagem, camadas.coropletico, camadas.limites, satelite],
+    [totalDe, emAndamento, comContagem, camadas.coropletico, camadas.limites, satelite],
   );
 
   const aoCriarMunicipio = useCallback(
     (feicao: FeicaoMunicipio, camada: Layer) => {
-      const { cod_ibge: codIbge, nome, total_focos: total } = feicao.properties;
+      const { cod_ibge: codIbge, nome } = feicao.properties;
+      const total = totalDe(feicao);
       const texto =
-        comContagem && total !== undefined ? `${nome} · ${formatarInteiro(total)} focos` : nome;
+        total !== undefined
+          ? `${nome} · ${formatarInteiro(total)} focos`
+          : emAndamento
+            ? `${nome} · Não processado`
+            : nome;
       camada.bindTooltip(texto, { sticky: true, direction: "top", className: estilos.dica });
       camada.on({
         mouseover: () => {
@@ -198,14 +235,14 @@ export function MapaPara({
           setSelecionado({
             codIbge,
             nome,
-            total: comContagem ? total : undefined,
+            total,
             posicao: posicoes.get(codIbge),
             posicaoNoMapa: evento.latlng,
           });
         },
       });
     },
-    [comContagem, posicoes],
+    [totalDe, emAndamento, posicoes],
   );
 
   const feicaoSelecionada = selecionado
@@ -213,7 +250,34 @@ export function MapaPara({
     : undefined;
   const formaLegenda = painel === "fechado" ? "vertical" : "horizontal";
   // Recria a camada de municípios quando o dado ou o estilo mudam (o GeoJSON do react-leaflet não reestiliza sozinho).
-  const chaveMunicipios = `${dados ? "relatorio" : "malha"}-${municipios?.features.length ?? 0}-${camadas.fundo}-${camadas.limites}-${camadas.coropletico}`;
+  const chaveMunicipios = `${dados ? "relatorio" : "malha"}-${municipios?.features.length ?? 0}-${andamento ? Object.keys(andamento).length : "x"}-${camadas.fundo}-${camadas.limites}-${camadas.coropletico}`;
+
+  // Hachura dos pendentes (handoff 4.3): o Leaflet não preenche com padrão por
+  // conta própria, então o <pattern> é posto uma vez no <svg> do pane coroplético.
+  useEffect(() => {
+    if (!mapa || !emAndamento) return;
+    const svg = mapa.getPane("coropletico")?.querySelector("svg");
+    if (!svg || svg.querySelector(`#${ID_HACHURA}`)) return;
+    const ns = "http://www.w3.org/2000/svg";
+    const defs = document.createElementNS(ns, "defs");
+    const padrao = document.createElementNS(ns, "pattern");
+    padrao.setAttribute("id", ID_HACHURA);
+    padrao.setAttribute("width", "6");
+    padrao.setAttribute("height", "6");
+    padrao.setAttribute("patternUnits", "userSpaceOnUse");
+    padrao.setAttribute("patternTransform", "rotate(45)");
+    const fundo = document.createElementNS(ns, "rect");
+    fundo.setAttribute("width", "6");
+    fundo.setAttribute("height", "6");
+    fundo.setAttribute("fill", lerToken("--map-pendente"));
+    const listra = document.createElementNS(ns, "rect");
+    listra.setAttribute("width", "1.4");
+    listra.setAttribute("height", "6");
+    listra.setAttribute("fill", lerToken("--map-limite"));
+    padrao.append(fundo, listra);
+    defs.append(padrao);
+    svg.prepend(defs);
+  }, [mapa, emAndamento, chaveMunicipios]);
 
   return (
     <div
@@ -341,12 +405,15 @@ export function MapaPara({
 
       {painel !== "largo" ? (
         <LegendaMapa
-          key={`${formaLegenda}-${comContagem}`}
+          key={`${formaLegenda}-${comContagem}-${emAndamento}`}
           forma={formaLegenda}
           titulo={tituloLegenda}
           periodo={periodo}
           carregando={carregando}
-          recolhidaNoInicio={formaLegenda === "vertical" && !comContagem && !carregando}
+          recolhidaNoInicio={
+            formaLegenda === "vertical" && !comContagem && !emAndamento && !carregando
+          }
+          comPendentes={emAndamento}
         />
       ) : null}
 

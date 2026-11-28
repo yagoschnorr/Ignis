@@ -71,11 +71,11 @@ Uma página única (Ignis) em React + TypeScript + Leaflet, igual às telas do C
 
 **Requisitos**
 
-- **RF-4B3.1 Back-end.** `municipio_concluido` com `nome`, `instancia_id` e `az` (C-4); o consumidor de eventos grava em `zonas.<az>` o último município concluído com um segundo `UpdateItem` condicional (só se `em` for mais novo), separado do `ADD` do conjunto, para um evento atrasado não sobrescrever o mais novo nem bloquear o progresso. `GET /relatorios/{id}` devolve `municipios_concluidos`, `zonas` e `servidor_agora` (C-6.2).
+- **RF-4B3.1 Back-end.** `municipio_concluido` com `nome`, `instancia_id` e `az` (C-4); o consumidor de eventos grava em `zonas.<az>` o último município concluído com um segundo `UpdateItem` condicional (só se `em` for mais novo), separado do `ADD` do conjunto, para um evento atrasado não sobrescrever o mais novo nem bloquear o progresso. `GET /relatorios/{id}` devolve `municipios_concluidos`, `zonas`, `municipios` (zona e total de cada município concluído, D-4B3.3) e `servidor_agora` (C-6.2).
 - **RF-4B3.2 `features/novo-relatorio/`** (tela 2): início e fim em horário de Belém, atalho "2024 inteiro", satélite fixo "referência"; validação local com as mensagens do handoff (início depois do fim, fora dos anos disponíveis); `Idempotency-Key` gerada com `crypto.randomUUID()` uma vez por envio; botão desabilitado e novo clique ignorado enquanto o envio está em andamento.
 - **RF-4B3.3 `features/acompanhamento/`** (telas 3 e 4): `useAcompanhamento(pedidoId)` consulta `GET /relatorios/{id}` a cada 2 s e para em `CONCLUIDO`, `FALHOU` e com a aba oculta (`visibilitychange`), voltando quando a aba reaparece; selo de status; barra "x de 144"; um cartão por zona presente em `zonas`.
 - **RF-4B3.4 Regra de "sem resposta".** Com o pedido em `PROCESSANDO`, uma zona fica "sem resposta" quando `servidor_agora − max(zonas[az].em, processando_em)` passa de 15 s. O aviso diz que as tarefas daquela zona voltam para a fila em até 30 s.
-- **RF-4B3.5** `app/` passa os `municipios_concluidos` para o mapa, que colore esses municípios durante o pedido.
+- **RF-4B3.5** `app/` passa os municípios concluídos (com o total de cada um, campo `municipios`) para o mapa, que pinta esses municípios pela classe durante o pedido e deixa os pendentes hachurados.
 
 **Critérios de aceitação**
 
@@ -138,6 +138,6 @@ R3 (cliente com prazo, tentativas e chave), R4 (leitura forte no acompanhamento,
 - **Fonte da imagem de satélite**: resolvido, Esri World Imagery com atribuição. Fundo claro: Esri World Light Gray Canvas, porque o CARTO Positron sugerido no handoff passou a exigir chave de API (D-4B2.3).
 - **CORS do bucket** (RF-4B2.4) é acréscimo da spec ao plano: sem ele, o `fetch` dos GeoJSON por link pré-assinado é bloqueado pelo navegador. A alternativa é a API repassar o conteúdo, mais simples no CORS e mais pesada na API.
 - Zonas locais: rodando fora da AWS, só existe a zona `local`; o front mostra as zonas que vierem na resposta.
-- **Rotas do front × caminhos da API** (D-4B1.4): as rotas sugeridas no handoff (`/relatorios/...`) coincidem com os caminhos da API, e o C-6.9 só devolve `index.html` fora deles. Decidir na 4B.3 (prefixo próprio, rotas por hash ou `Accept: text/html`).
-- **Campo de data com ou sem hora** (D-4B1.5): o handoff desenha "dd/mm/aaaa hh:mm"; o C-6.1 recebe só datas. Decidir na 4B.3.
+- **Rotas do front × caminhos da API** (D-4B1.4): resolvido, rotas por hash (`/#/pedidos/<id>`), sem mudar o C-6.9 (D-4B3.2).
+- **Campo de data com ou sem hora** (D-4B1.5): resolvido, só a data, sem mudar o C-6.1 (D-4B3.1).
 - Medidas da seção 2 do handoff que não estão no bloco de tokens ficam em `shared/styles/componentes.css` (D-4B1.2).

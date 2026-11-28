@@ -518,3 +518,80 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - com os dados reais, os pontos cobrem boa parte do sul do Pará, enquanto as telas usam poucos pontos fictícios;
   - o fundo cinza-claro da Esri traz os nomes de países ("BRAZIL", "FRENCH GUIANA").
 - **Conferência com a stack real (2026-11-28):** depois do `make implantar` (CORS no bucket) e de um pedido de 2024 (`#df94…`), o front em `npm run dev` carregou o mapa público e os dois GeoJSON direto do S3 pelo link pré-assinado. O mapa mostra o coroplético e os pontos, e o cartão traz 56.068 focos e 141 de 144 municípios com focos. Se o CORS do bucket não funcionasse, o navegador bloquearia os GeoJSON e o mapa ficaria só com a malha estática.
+
+---
+
+## Fase 4B.3 — Novo relatório e acompanhamento
+
+### D-4B3.1 Campo de data: só a data (resolve a D-4B1.5)
+
+- **Decisão:** os campos "Data de início" e "Data de fim" são só de data (dd/mm/aaaa no seletor do navegador, `AAAA-MM-DD` no corpo do POST). O atalho "2024 inteiro" preenche 01/01/2024 – 31/12/2024. O C-6.1 não muda: dias inteiros no horário de Belém, inclusivos nas duas pontas.
+- **Mensagens:** as do handoff (seção 6). "Use o formato dd/mm/aaaa" fica sem o "hh:mm". Para datas fora dos anos carregados, o handoff não tem texto, e a mensagem é "Escolha datas entre 2003 e 2025, os anos com dados carregados." Os anos ficam numa constante da feature, igual ao padrão de `ANOS_DISPONIVEIS` (C-7).
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.2 Rotas por hash (resolve a D-4B1.4)
+
+- **Decisão:** `#/` (mapa público), `#/novo`, `#/pedidos/<id>`, `#/historico` e `#/sobre`, lidas e gravadas por `app/rotas.ts`, sem biblioteca de rotas.
+- **Por quê:** recarregar a página e colar o link de um pedido funcionam no Vite e na FastAPI (4B.5) sem regra nova. O C-6.9 não muda.
+- **Último pedido:** fica guardado em `localStorage` (`ignis.ultimoPedido`), para o item "Pedido" do trilho abrir o último pedido. Sem pedido nenhum, o item abre o Novo relatório.
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.3 Zona e total de cada município no pedido
+
+- **Decisão:** o consumidor de eventos grava no pedido o mapa `municipios`, `{ "<cod_ibge>": { "az", "total_focos" } }`, copiado do evento `municipio_concluido`, no mesmo `UpdateItem` do `ADD` do conjunto.
+  - Gravar de novo o mesmo valor não muda nada, então evento repetido continua sem efeito.
+  - O `GET /relatorios/{id}` devolve esse mapa.
+- **Para que serve:** o mapa pinta os municípios concluídos pela classe durante o pedido (handoff, tela 3), e a barra e os cartões contam os municípios de cada zona.
+- **Por que não quebra a separação dos serviços (R1):** a entrada só guarda o que recebeu no evento. Ela continua sem ler as tabelas do processamento.
+- **Contratos:** C-3 ganhou o atributo `municipios`, criado como `{}` no POST (o DynamoDB só grava `municipios.<cod>` se o mapa existir). C-6.2 também mudou.
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.4 Zonas: último concluído e "sem resposta"
+
+- **Último concluído (RF-4B3.1):** `zonas.<az>` é gravado num **segundo** `UpdateItem`, com a condição `attribute_not_exists(zonas.<az>) OR zonas.<az>.em < :em`. Um evento atrasado não sobrescreve o mais novo e não trava o progresso, que já foi gravado no primeiro `UpdateItem`. Teste com moto: CA-4B3.6.
+- **Sem resposta (RF-4B3.4):** a zona fica "sem resposta" quando `servidor_agora − max(zonas[az].em, processando_em) > 15 s`, com o pedido em PROCESSANDO. Usa o relógio do servidor. Testado com 14 s (não) e 16 s (sim).
+  - **Depois do processamento** (CONSOLIDANDO, CONCLUIDO, FALHOU): a conta é contra o último município concluído no pedido inteiro. A zona que parou mais de 15 s antes das outras continua "Sem resposta".
+    - **Erro encontrado na conferência:** a regra só valia em PROCESSANDO. Quando o pedido concluía, a zona que tinha caído voltava a aparecer como "Ativa".
+    - **Depois do fim:** o cartão mostra "Sem resposta" sem o alerta das tarefas voltando para a fila.
+  - **Pedido pausado só enquanto as tarefas voltam (pedido da equipe, como na tela 4):** de 15 s a 45 s sem notícia da zona (15 s + os 30 s do visibility timeout, C-4), o pedido fica pausado:
+    - selo Pausado, barra listrada, nota "Pausado: realocando as tarefas da {zona}.";
+    - aviso flutuante e ponto vermelho no trilho;
+    - no cartão, o alerta "As tarefas dela voltam para a fila em até 30 s".
+
+    Depois de 45 s, as tarefas da zona parada já voltaram para a fila e a outra zona as assumiu. O pedido volta ao normal ("Faltam N municípios.") e só o cartão continua "Sem resposta". Regras em `zonaRealocando` e `zonasPausandoOPedido`. Testes com 16 s e 45 s (pausado) e 46 s (sem pausa, ainda sem resposta), mais o teste do painel com 20 s e 50 s.
+  - **Tela 4:** selo "Pausado", barra listrada, cartão da zona em vermelho, aviso flutuante e ponto vermelho no trilho.
+- **Diferenças do design:**
+  - "tarefas em andamento" de cada zona não aparece: viria da tabela `trabalhadores`, que a entrada não lê (C-1);
+  - "Pausado: realocando N tarefas" virou "Pausado: realocando as tarefas da us-east-1b.", porque N não é conhecido;
+  - os contornos tracejados dos municípios "processando agora" não aparecem, pelo mesmo motivo;
+  - a zona só aparece depois de concluir o primeiro município. Rodando local, as zonas são as que os trabalhadores informarem: `AZ=us-east-1a NUM_PROCESSOS=2 make trabalhador` e `AZ=us-east-1b …` simulam as duas zonas.
+- **Situação:** proposta.
+
+### D-4B3.5 Envio do pedido e Idempotency-Key
+
+- **Decisão:**
+  - **Uma chave por envio:** `crypto.randomUUID()`, repetida nas 4 tentativas automáticas do cliente.
+  - **Clique duplo:** um segundo clique enquanto o envio está em andamento é ignorado, por uma `ref`, e não pelo estado, porque o segundo clique pode chegar antes de o React redesenhar.
+  - **Nova tentativa manual:** se o envio falhou (servidor fora) e o usuário clica de novo **sem mudar o período**, a chave é a mesma. Assim, se o pedido chegou a ser criado, a API devolve o mesmo pedido (C-6.1).
+  - **Chave nova:** quando o período muda ou depois de um envio bem-sucedido.
+- **Testes:** clique duplo = 1 POST; 503, 503, 202 com a mesma chave; quatro 503 e o "tentar de novo" com a mesma chave; 422 da API no campo de fim, como a validação local (tela 8a).
+- **Situação:** proposta.
+
+### D-4B3.6 Consulta periódica
+
+- **Decisão:** `useAcompanhamento` consulta `GET /relatorios/{id}` a cada 2 s com `setTimeout` depois de cada resposta, e não com `setInterval`: uma consulta lenta não se sobrepõe à próxima.
+- **Quando para:**
+  - em CONCLUIDO e FALHOU;
+  - num 404 (pedido não existe);
+  - com a aba oculta (`visibilitychange`). Ao voltar para a aba, consulta na hora e retoma.
+- **Erro numa consulta:** a tela mantém o último pedido lido e a consulta continua.
+- **Situação:** proposta.
+
+### D-4B3.7 Conferência visual sem a AWS
+
+- **Como foi feita:** servidor falso na porta 8000, fora do repositório, com um pedido em PROCESSANDO: 72 municípios, as duas zonas e a 1b há 21 s sem concluir. A captura em 1440 × 900 confere com a tela 4: selos Processando e Pausado, barra listrada dividida por zona, cartão da 1b com "Sem resposta há 21 s", aviso flutuante, municípios concluídos pela classe e pendentes hachurados, legenda horizontal com "Não processado", ponto vermelho no trilho e "Pedido #8c21 · pausado em 72 de 144" na barra.
+- **Tela 2:** também confere.
+- **Diferença vista:** o seletor de data do Firefox mostra o próprio ícone de calendário à direita, além do ícone do design à esquerda.
+- **Conferência com a stack real (2026-11-28):** pedido `#363e` com dois trabalhadores locais (`AZ=us-east-1a` e `AZ=us-east-1b`), gravado em vídeo. O trabalhador da 1a foi parado no meio do pedido com Ctrl+C. A tela mostrou "Sem resposta há 58 s" no cartão da 1a, o selo Pausado, a barra listrada, o aviso flutuante e o ponto vermelho no trilho. A 1b terminou o pedido, e a tabela de resultados ficou com exatamente 144 itens (`query --select COUNT`).
+  - **Ctrl+C não é `kill -9`:** com o Ctrl+C, o trabalhador termina as tarefas que já tinha antes de sair, então nenhuma mensagem precisou voltar pela fila. A volta pela fila depois do `kill -9` já foi provada na Fase 4 (CA-4.7, `make teste-integracao`).
+  - **O comando de `kill -9` com o PID tirado do log não funcionou** na sessão da equipe. O guia 02 (Passo 4, "Variante: duas zonas") ganhou um comando que não depende do log: ele acha o processo pelo `AZ` gravado no ambiente dele (`/proc/<pid>/environ`).

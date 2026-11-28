@@ -56,7 +56,8 @@ Todas sob demanda (`PAY_PER_REQUEST`), criadas em `infra/cloudformation/dados.ya
 | `tarefas_publicadas` | BOOL | Depois do envio das 144 tarefas | Usado para reenviar tarefas de um pedido cuja publicação foi interrompida |
 | `processando_em` | S | 1º evento | |
 | `municipios_concluidos` | SS | Cada `municipio_concluido` | `ADD` de conjunto: repetir o código não muda nada |
-| `zonas` | M | Criação (`{}`) e cada evento (a partir da 4B.3) | `{ "<az>": { "instancia_id", "cod_ibge", "nome", "em" } }` com o último município concluído na zona |
+| `zonas` | M | Criação (`{}`) e cada evento (a partir da 4B.3) | `{ "<az>": { "instancia_id", "cod_ibge", "nome", "em" } }` com o último município concluído na zona. Gravado num `UpdateItem` separado do `ADD`, com a condição `attribute_not_exists(zonas.<az>) OR zonas.<az>.em < :em` (evento atrasado não sobrescreve o mais novo) |
+| `municipios` | M | Criação (`{}`) e cada `municipio_concluido` (4B.3) | `{ "<cod_ibge>": { "az", "total_focos" } }`, copiado do evento. Gravar de novo o mesmo valor não muda nada. Serve para o mapa pintar o município pela classe e contar por zona durante o pedido (D-4B3.3) |
 | `consolidacao_enviada` | BOOL | Depois de enviar a tarefa `consolidar` | Escrito com `attribute_not_exists(consolidacao_enviada)` |
 | `chaves_resultado` | M | `pedido_consolidado` | Chaves do S3 recebidas no evento (C-5) |
 | `total_focos` | N | `pedido_consolidado` | |
@@ -210,6 +211,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
   "criado_em": "…", "processando_em": "…", "concluido_em": null, "duracao_s": null,
   "progresso": { "concluidos": 57, "total": 144 },
   "municipios_concluidos": ["1500107", "…"],
+  "municipios": { "1500107": { "az": "us-east-1a", "total_focos": 12 } },
   "zonas": { "us-east-1a": { "instancia_id": "…", "cod_ibge": "…", "nome": "…", "em": "…" } },
   "erro": null,
   "servidor_agora": "…",
@@ -217,7 +219,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
 }
 ```
 
-`municipios_concluidos` e `zonas` aparecem a partir da 4B.3. `servidor_agora` existe para o front-end calcular "há quanto tempo" sem depender do relógio do navegador. `duracao_s` = `concluido_em − criado_em`.
+`municipios_concluidos` e `zonas` aparecem a partir da 4B.3; `municipios` (zona e total de cada município concluído, D-4B3.3) também. Uma zona só aparece em `zonas` depois de concluir o primeiro município. `servidor_agora` existe para o front-end calcular "há quanto tempo" sem depender do relógio do navegador. `duracao_s` = `concluido_em − criado_em`.
 
 ### C-6.3 `GET /relatorios/{id}/resultado`
 

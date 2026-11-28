@@ -140,6 +140,16 @@ Para ver quais municípios foram terminados por A depois da queda de B:
 grep '^{' trabalhador-a.log | jq -c 'select(.evento=="tarefa" and .etapa==5 and .receive_count>1) | {cod_ibge, receive_count}'
 ```
 
+**Variante: duas zonas (4B.3).** Com os trabalhadores ligados como `AZ=us-east-1a … make trabalhador` e `AZ=us-east-1b … make trabalhador`, derrube a zona 1b sem depender do log. O laço procura o processo pelo `AZ` gravado no ambiente dele:
+
+```bash
+for p in $(pgrep -f "servico_processamento.main"); do
+  if tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx "AZ=us-east-1b"; then
+    echo "derrubando $p e os filhos"; pkill -9 -P "$p"; kill -9 "$p"
+  fi
+done
+```
+
 **Variante: matar só um consumidor.** Faça `kill -9 <pid>` com o `pid` de uma linha `"evento": "tarefa"`. O supervisor percebe em até 5 s, escreve `consumidor_morreu` e cria outro processo (`consumidor_criado`). A tarefa interrompida volta para a fila depois de 30 s.
 
 **Versão automatizada (CA-4.7):** com a fila `tarefas` vazia e sem trabalhadores ligados, rode `make teste-integracao`. O teste:
