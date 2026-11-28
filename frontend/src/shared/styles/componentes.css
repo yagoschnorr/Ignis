@@ -65,6 +65,43 @@
   --metrica-compacta-num-size: 26px;
   --metrica-compacta-num-line: 30px;
 
+  /* ---- MapLegend (2.11) ---- */
+  --legenda-w: 260px; /* vertical */
+  --legenda-amostra-w: 22px;
+  --legenda-amostra-h: 14px;
+  --legenda-rampa-w: 60px; /* horizontal: amostra de cada classe */
+  --legenda-rampa-h: var(--space-3); /* 12 */
+  --legenda-rotulo-size: 11px;
+  --legenda-botao: calc(var(--space-8) - var(--space-1)); /* 28 */
+  --legenda-horizontal-esquerda: calc(
+    var(--sobre-mapa-esquerda) + var(--panel-w) + var(--space-8)
+  ); /* 512 */
+  --legenda-vertical-baixo: calc(var(--space-12) + var(--space-2)); /* 56 */
+
+  /* ---- MapControls e menu de camadas (2.12) ---- */
+  --camadas-w: 280px;
+  --camadas-direita: calc(var(--space-4) + var(--control-size) + var(--space-2)); /* 64 */
+  --camadas-miniatura-h: 44px;
+  --interruptor-w: 36px;
+  --interruptor-h: 20px;
+  --escala-bg: rgba(255, 255, 255, 0.88);
+  --escala-texto-size: 11px;
+  --escala-baixo-painel: 112px; /* com a legenda horizontal */
+  --atribuicao-bg: rgba(255, 255, 255, 0.8);
+
+  /* ---- MunicipalityPopup (2.13) ---- */
+  --popup-w: 320px;
+  --popup-total-size: 28px;
+  --popup-fechar: calc(var(--space-8) - var(--space-1)); /* 28 */
+
+  /* ---- StaleNotice (2.14) ---- */
+  --aviso-atualizacao-h: 34px;
+
+  /* ---- Cartão de resumo do mapa público (2.17) ---- */
+  --resumo-w: 320px;
+  --resumo-titulo-size: 26px;
+  --resumo-titulo-line: 30px;
+
   /* ---- ErrorNotice (2.15) ---- */
   --aviso-w: 400px; /* flutuante: 380 a 420 */
   --aviso-icone-inline: 28px;

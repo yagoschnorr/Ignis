@@ -1,0 +1,164 @@
+.menu {
+  position: absolute;
+  top: var(--sobre-mapa-topo);
+  right: var(--camadas-direita);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--camadas-w);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+}
+
+.fundos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.fundo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-hair) solid var(--line-200);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  transition: border-color var(--transicao);
+}
+
+.fundo:hover {
+  border-color: var(--brand-200);
+}
+
+.escolhido,
+.escolhido:hover {
+  border: var(--border-strong) solid var(--brand-500);
+}
+
+.miniatura {
+  display: block;
+  height: var(--camadas-miniatura-h);
+  border-radius: var(--radius-sm);
+}
+
+/* Miniaturas desenhadas com os tokens do mapa (sem imagem externa). */
+.claro {
+  background: linear-gradient(135deg, var(--map-terra) 55%, var(--map-agua) 55%);
+}
+
+.satelite {
+  background: linear-gradient(
+    135deg,
+    var(--night-700) 30%,
+    var(--status-concluido) 30% 70%,
+    var(--brand-900) 70%
+  );
+}
+
+.nomeFundo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.nomeFundo svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+  color: var(--brand-500);
+}
+
+.aviso {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--aviso-bg);
+  color: var(--aviso);
+  font-size: var(--type-body-sm-size);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.interruptorLinha {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: var(--type-body-sm-size);
+}
+
+.rotulo {
+  flex: 1;
+}
+
+.amostra {
+  width: var(--legenda-amostra-w);
+  height: var(--legenda-amostra-h);
+  border-radius: var(--border-strong);
+}
+
+.amostraLimites {
+  border: var(--border-hair) solid var(--map-limite);
+  background: var(--surface-0);
+}
+
+.amostraCoropletico {
+  background: linear-gradient(90deg, var(--map-c1), var(--map-c3), var(--map-c6));
+}
+
+.amostraPontos {
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0 calc((var(--legenda-amostra-w) - var(--space-3)) / 2);
+  border: var(--border-hair) solid var(--foco-contorno);
+  border-radius: 50%;
+  background: var(--foco-ponto);
+}
+
+/* Interruptor 36 × 20. */
+.interruptor {
+  position: relative;
+  flex: none;
+  width: var(--interruptor-w);
+  height: var(--interruptor-h);
+  border-radius: var(--radius-pill);
+  background: var(--line-300);
+  transition: background-color var(--transicao);
+}
+
+.interruptor::after {
+  content: "";
+  position: absolute;
+  top: var(--border-strong);
+  left: var(--border-strong);
+  width: calc(var(--interruptor-h) - 2 * var(--border-strong));
+  height: calc(var(--interruptor-h) - 2 * var(--border-strong));
+  border-radius: 50%;
+  background: var(--surface-0);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--transicao);
+}
+
+.ligado {
+  background: var(--brand-500);
+}
+
+.ligado::after {
+  transform: translateX(calc(var(--interruptor-w) - var(--interruptor-h)));
+}

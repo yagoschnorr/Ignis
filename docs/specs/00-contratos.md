@@ -152,10 +152,10 @@ Bucket de processamento (nome com o `AccountId`, saída da stack de dados):
 | `resultados/<pedido_id>/resumo.json` | Consolidação | C-6.4 |
 | `resultados/<pedido_id>/resumo.csv` | Consolidação | `cod_ibge,nome,total_focos`, UTF-8, separador vírgula, ordenado por `total_focos` decrescente |
 | `resultados/<pedido_id>/mapa_para.png` | Consolidação | Coroplético do Pará |
-| `resultados/<pedido_id>/municipios_contagem.geojson` | Consolidação (4B.2) | Geometria simplificada + `cod_ibge`, `nome`, `total_focos` |
-| `resultados/<pedido_id>/focos.geojson` | Consolidação (4B.2) | Pontos com `data_local` e `cod_ibge`; coordenadas com 4 casas decimais |
+| `resultados/<pedido_id>/municipios_contagem.geojson` | Consolidação (4B.2) | Geometria simplificada (tolerância 0,005°, D-4B2.1) + `cod_ibge`, `nome`, `total_focos`. `ContentType: application/geo+json`, `ContentEncoding: gzip` |
+| `resultados/<pedido_id>/focos.geojson` | Consolidação (4B.2) | Pontos com `data_local` (`AAAA-MM-DDThh:mm:ss`, Belém) e `cod_ibge` (mesma regra da contagem, RF-2.2); coordenadas com 4 casas decimais. `ContentType: application/geo+json`, `ContentEncoding: gzip` |
 | `publico/mapa_atual.png` | Consolidação | Cópia do último `mapa_para.png` |
-| `publico/mapa_atual.json` | Consolidação | `{ versao, pedido_id, data_inicio, data_fim, concluido_em, chaves }` |
+| `publico/mapa_atual.json` | Consolidação | `{ versao, pedido_id, data_inicio, data_fim, concluido_em, total_focos, municipios_com_focos, chaves }` (`total_focos` e `municipios_com_focos` a partir da 4B.2) |
 
 As chaves são fixas por pedido e município: regravar o mesmo objeto é seguro. Bucket de artefatos: `app-<git_sha>.tar.gz`.
 
@@ -255,7 +255,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
   "links_expiram_em": "…" }
 ```
 
-409 `pedido_nao_concluido` se não estiver `CONCLUIDO`.
+409 `pedido_nao_concluido` se não estiver `CONCLUIDO`. 404 `mapa_indisponivel` se o pedido foi consolidado antes da 4B.2 (sem as chaves `municipios_geojson` e `focos_geojson` em `chaves_resultado`). A API só usa as chaves recebidas no evento `pedido_consolidado`. Links de 900 s.
 
 ### C-6.6 `GET /relatorios`
 
@@ -272,11 +272,12 @@ Lê `publico/mapa_atual.json` e guarda a resposta em memória por 60 s. 404 `sem
 
 ```json
 { "pedido_id": "…", "data_inicio": "…", "data_fim": "…", "concluido_em": "…",
+  "total_focos": 56068, "municipios_com_focos": 139,
   "mapa_png_url": "https://…", "municipios_geojson_url": "https://…", "focos_geojson_url": "https://…",
   "gerado_em": "…", "max_idade_s": 60 }
 ```
 
-Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON entram na 4B.2. `gerado_em` é quando a API leu o arquivo, para o front-end mostrar "atualizado há X min". Os links do cache são gerados com validade de 900 s, então nunca expiram dentro dos 60 s do cache.
+Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON, `total_focos` e `municipios_com_focos` (cartão da tela 1) entram na 4B.2. Se o mapa público foi gravado antes da 4B.2, esses campos vêm `null`. `gerado_em` é quando a API leu o arquivo, para o front-end mostrar "atualizado há X min". Os links do cache são gerados com validade de 900 s, então nunca expiram dentro dos 60 s do cache.
 
 ### C-6.8 `GET /saude`
 

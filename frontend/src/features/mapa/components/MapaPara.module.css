@@ -1,0 +1,85 @@
+.mapa {
+  position: absolute;
+  inset: 0;
+}
+
+.leaflet {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map);
+  background: var(--map-terra);
+  font-family: var(--font-sans);
+}
+
+/* ---- Atribuição e escala (handoff 2.12 e 4.5) ---- */
+.mapa :global(.leaflet-control-attribution) {
+  background: var(--atribuicao-bg);
+  color: var(--ink-700);
+  font-size: var(--escala-texto-size);
+  border-radius: var(--radius-sm) 0 0 0;
+}
+
+.mapa :global(.leaflet-control-scale-line) {
+  border: var(--border-strong) solid var(--ink-900);
+  border-top: 0;
+  background: var(--escala-bg);
+  color: var(--ink-900);
+  font-size: var(--escala-texto-size);
+  font-weight: var(--type-caption-weight);
+}
+
+.mapa :global(.leaflet-bottom.leaflet-right) {
+  margin-right: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+/* Painel aberto: a escala sobe para não ficar atrás da legenda horizontal. */
+.comPainel :global(.leaflet-bottom.leaflet-right) {
+  margin-bottom: var(--escala-baixo-painel);
+}
+
+/* Dica do hover (nome e total). */
+.dica {
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--brand-900);
+  box-shadow: var(--shadow-md);
+  color: var(--surface-0);
+  font-family: var(--font-sans);
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-caption-weight);
+}
+
+.dica::before {
+  display: none;
+}
+
+/* Popup do município: a caixa é a do componente PopupMunicipio. */
+.popup :global(.leaflet-popup-content-wrapper) {
+  padding: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+
+.popup :global(.leaflet-popup-content) {
+  width: auto !important;
+  margin: 0;
+  line-height: inherit;
+}
+
+.popup :global(.leaflet-popup-tip) {
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- Crédito (handoff 2.16) ---- */
+.credito {
+  position: absolute;
+  left: var(--sobre-mapa-esquerda);
+  bottom: var(--space-4);
+  z-index: var(--z-map-ui);
+}
+
+/* Histórico (painel de 720): left 816 = 80 + 720 + 16 (tela 7). */
+.creditoLargo {
+  left: calc(var(--sobre-mapa-esquerda) + var(--panel-w-largo) + var(--space-4));
+}

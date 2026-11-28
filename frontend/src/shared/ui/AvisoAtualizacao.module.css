@@ -1,0 +1,59 @@
+.aviso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--aviso-atualizacao-h);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: var(--border-hair) solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+  color: var(--ink-900);
+  font-size: var(--type-body-sm-size);
+  white-space: nowrap;
+}
+
+.aviso svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+}
+
+.aviso strong {
+  font-weight: var(--type-label-weight);
+}
+
+.ponto {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--status-concluido);
+}
+
+/* ≥ 3 min: âmbar com "Atualizar". */
+.velho {
+  border-color: var(--aviso);
+  background: var(--aviso-bg);
+  color: var(--aviso);
+}
+
+.falhou {
+  background: var(--status-falhou-bg);
+  color: var(--status-falhou);
+}
+
+.link {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--brand-500);
+  font-weight: var(--type-button-weight);
+}
+
+.falhou .link {
+  color: var(--status-falhou);
+}
+
+.link:hover {
+  text-decoration: underline;
+}

@@ -14,7 +14,7 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 ANOS ?= $(shell seq 2003 2025)
 
 .PHONY: ajuda venv test verificar-segredos ingestao implantar remover-dados enviar-dados \
-	teste-fumaca api eventos trabalhador teste-integracao religar pausar remover-tudo
+	teste-fumaca api eventos trabalhador teste-integracao malha-web religar pausar remover-tudo
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -22,6 +22,7 @@ ajuda:
 	@echo "  make test               roda os testes (cria o .venv se faltar)"
 	@echo "  make verificar-segredos procura credenciais nos arquivos versionados"
 	@echo "  make ingestao           baixa focos (2003-2025) e malha; gera Parquets, GeoJSON e relatórios"
+	@echo "  make malha-web          gera a malha simplificada do front (frontend/public/dados/)"
 	@echo "  make implantar          cria ou atualiza a stack de dados (S3, DynamoDB, SQS) e grava .env.local"
 	@echo "  make enviar-dados       envia focos, malha e manifesto para s3://<bucket>/dados/"
 	@echo "  make teste-fumaca       cria e encerra uma t3.micro para testar o Learner Lab"
@@ -57,6 +58,10 @@ ingestao: venv
 		$(PY) -m ingestao.preparar --ano $$ano || exit 1; \
 	done
 	$(PY) -m ingestao.resumir_anos
+
+# Fase 4B.2: malha simplificada para o mapa do front-end (< 1 MB, versionada).
+malha-web: venv
+	$(PY) -m ingestao.malha_web
 
 # ---- Fase 3: stack de dados (guia: docs/aws/01-stack-de-dados.md) ----
 # Os alvos que usam a AWS leem os nomes dos recursos de .env.local, que o

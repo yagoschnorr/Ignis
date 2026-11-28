@@ -19,7 +19,11 @@ CODIGOS = [f"15{numero:05d}" for numero in range(144)]
 PEDIDO = "11111111-2222-5333-8444-555555555555"
 CHAVES = {"resumo_json": f"resultados/{PEDIDO}/resumo.json",
           "resumo_csv": f"resultados/{PEDIDO}/resumo.csv",
-          "mapa_para": f"resultados/{PEDIDO}/mapa_para.png"}
+          "mapa_para": f"resultados/{PEDIDO}/mapa_para.png",
+          "municipios_geojson": f"resultados/{PEDIDO}/municipios_contagem.geojson",
+          "focos_geojson": f"resultados/{PEDIDO}/focos.geojson"}
+# Pedido consolidado antes da 4B.2: sem os GeoJSON.
+CHAVES_ANTIGAS = {nome: chave for nome, chave in CHAVES.items() if not nome.endswith("_geojson")}
 
 
 @pytest.fixture
@@ -66,9 +70,9 @@ def concluido(cod, pedido=PEDIDO):
             "concluido_em": "2026-11-27T12:00:01.000Z"}
 
 
-def consolidado(total=144):
+def consolidado(total=144, chaves=CHAVES):
     return {"versao": 1, "tipo": "pedido_consolidado", "pedido_id": PEDIDO, "total_focos": total,
-            "municipios_com_focos": 144, "concluido_em": "2026-11-27T12:00:48.200Z", "chaves": CHAVES}
+            "municipios_com_focos": 144, "concluido_em": "2026-11-27T12:00:48.200Z", "chaves": chaves}
 
 
 def pedido(nuvem, pedido_id=PEDIDO):
@@ -218,6 +222,44 @@ def test_resultado_concluido_traz_totais_e_links_de_15_min(api, nuvem):
     assert set(corpo["links"]) == {"csv", "json", "mapa_para"}
 
 
+# ------------------------------------------------- GET /relatorios/{id}/mapa
+
+def concluir(nuvem, chaves=CHAVES):
+    for cod in CODIGOS:
+        entregar(nuvem, concluido(cod))
+    entregar(nuvem, consolidado(total=30, chaves=chaves))
+
+
+def test_mapa_antes_de_concluir_da_409(api):
+    resposta = api.get(f"/relatorios/{PEDIDO}/mapa")
+    assert resposta.status_code == 409
+    assert resposta.json()["codigo"] == "pedido_nao_concluido"
+
+
+def test_mapa_do_pedido_concluido_traz_os_dois_links(api, nuvem):
+    """C-6.5: links pré-assinados de 900 s, só com as chaves recebidas no evento."""
+    concluir(nuvem)
+    resposta = api.get(f"/relatorios/{PEDIDO}/mapa")
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert set(corpo) == {"pedido_id", "municipios_geojson_url", "focos_geojson_url", "links_expiram_em"}
+    assert "municipios_contagem.geojson" in corpo["municipios_geojson_url"]
+    assert "focos.geojson" in corpo["focos_geojson_url"]
+    assert "X-Amz-Expires=900" in corpo["focos_geojson_url"]
+
+
+def test_mapa_de_pedido_sem_geojson_da_404_mapa_indisponivel(api, nuvem):
+    concluir(nuvem, chaves=CHAVES_ANTIGAS)
+    resposta = api.get(f"/relatorios/{PEDIDO}/mapa")
+    assert resposta.status_code == 404
+    assert resposta.json()["codigo"] == "mapa_indisponivel"
+
+
+def test_mapa_de_pedido_inexistente_da_404(api):
+    resposta = api.get("/relatorios/99999999-2222-5333-8444-555555555555/mapa")
+    assert resposta.json()["codigo"] == "pedido_nao_encontrado"
+
+
 # ------------------------------------------------------- GET /mapa-publico
 
 def contar_get_object(cliente_s3):
@@ -238,7 +280,8 @@ def test_mapa_publico_repetido_em_menos_de_60s_nao_le_o_s3(api, nuvem):
     """CA-4.10"""
     nuvem["s3"].put_object(Bucket=BUCKET, Key="publico/mapa_atual.json", Body=json.dumps(
         {"versao": 1, "pedido_id": PEDIDO, "data_inicio": "2024-01-01", "data_fim": "2024-12-31",
-         "concluido_em": "2026-11-27T12:00:48.200Z", "chaves": CHAVES}).encode())
+         "concluido_em": "2026-11-27T12:00:48.200Z", "total_focos": 30, "municipios_com_focos": 2,
+         "chaves": CHAVES}).encode())
     leituras = contar_get_object(aws.cliente("s3"))
 
     primeira = api.get("/mapa-publico").json()
@@ -247,6 +290,10 @@ def test_mapa_publico_repetido_em_menos_de_60s_nao_le_o_s3(api, nuvem):
     assert primeira == segunda
     assert primeira["pedido_id"] == PEDIDO and primeira["max_idade_s"] == 60
     assert "publico/mapa_atual.png" in primeira["mapa_png_url"]
+    # 4B.2: links dos GeoJSON e números do cartão da tela 1.
+    assert "municipios_contagem.geojson" in primeira["municipios_geojson_url"]
+    assert "focos.geojson" in primeira["focos_geojson_url"]
+    assert primeira["total_focos"] == 30 and primeira["municipios_com_focos"] == 2
 
 
 def test_mapa_publico_le_de_novo_quando_o_cache_vence(nuvem, monkeypatch):
@@ -259,3 +306,12 @@ def test_mapa_publico_le_de_novo_quando_o_cache_vence(nuvem, monkeypatch):
         api.get("/mapa-publico")
         api.get("/mapa-publico")
     assert len(leituras) == 2
+
+
+def test_mapa_publico_antigo_sem_geojson_devolve_campos_nulos(api, nuvem):
+    nuvem["s3"].put_object(Bucket=BUCKET, Key="publico/mapa_atual.json", Body=json.dumps(
+        {"versao": 1, "pedido_id": PEDIDO, "data_inicio": "a", "data_fim": "b", "concluido_em": "c",
+         "chaves": CHAVES_ANTIGAS}).encode())
+    corpo = api.get("/mapa-publico").json()
+    assert corpo["municipios_geojson_url"] is None and corpo["focos_geojson_url"] is None
+    assert corpo["total_focos"] is None

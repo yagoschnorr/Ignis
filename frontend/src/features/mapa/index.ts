@@ -1,5 +1,9 @@
-// Feature "mapa": mapa do Pará, camadas, coroplético, legenda e popup (telas 1 e fundo das demais).
-// Implementada na subfase 4B.2. Este arquivo é a ÚNICA porta de entrada da
-// feature: outras partes do front importam "@/features/mapa", nunca um
-// arquivo interno (RG-4B.1). Exporte aqui só componentes, hooks e tipos públicos.
-export {};
+// Feature "mapa" (4B.2): mapa do Pará, coroplético, focos, legenda e popup.
+// ÚNICA porta de entrada da feature (RG-4B.1): outras partes importam daqui.
+export { CartaoMapaPublico } from "./components/CartaoMapaPublico";
+export { MapaPara } from "./components/MapaPara";
+export { useMapaDoPedido } from "./hooks/useMapaDoPedido";
+export type { SituacaoMapaDoPedido } from "./hooks/useMapaDoPedido";
+export { INTERVALO_ATUALIZACAO_MS, useMapaPublico } from "./hooks/useMapaPublico";
+export type { SituacaoMapaPublico } from "./hooks/useMapaPublico";
+export type { DadosDoMapa, EstadoCarga, MapaDoPedido, MapaPublico, SituacaoPainel } from "./types";

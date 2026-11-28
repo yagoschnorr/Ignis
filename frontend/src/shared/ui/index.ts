@@ -1,6 +1,7 @@
 // Componentes do design system Ignis sem dados (handoff, seção 2).
 // As features importam daqui: import { Botao } from "@/shared/ui".
 export { Aviso } from "./Aviso";
+export { AvisoAtualizacao } from "./AvisoAtualizacao";
 export { BarraProgresso } from "./BarraProgresso";
 export type { EstadoProgresso, SegmentoZona } from "./BarraProgresso";
 export { Botao } from "./Botao";

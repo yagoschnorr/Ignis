@@ -1,4 +1,4 @@
-"""GET /relatorios/{id}/resultado (C-6.3).
+"""GET /relatorios/{id}/resultado (C-6.3) e GET /relatorios/{id}/mapa (C-6.5).
 
 A API lê do S3 só o resumo.json cuja chave recebeu no evento pedido_consolidado
 (campo chaves_resultado do pedido, C-1). Os arquivos chegam ao usuário por links
@@ -67,3 +67,31 @@ def obter(dynamodb, s3, cfg, pedido_id):
     if pedido is None:
         raise ErroDaApi(404, "pedido_nao_encontrado", f"Não existe pedido {pedido_id}.")
     return montar_resultado(s3, cfg, para_json(pedido))
+
+
+def montar_mapa(s3, cfg, pedido):
+    """Resposta de C-6.5: links dos dois GeoJSON gravados na consolidação (4B.2)."""
+    if pedido["status"] != "CONCLUIDO":
+        raise ErroDaApi(409, "pedido_nao_concluido",
+                        f"O pedido está em {pedido['status']}; o mapa sai quando estiver CONCLUIDO.")
+    chaves = pedido["chaves_resultado"]
+    if "municipios_geojson" not in chaves or "focos_geojson" not in chaves:
+        # Pedido consolidado antes da 4B.2: não tem os GeoJSON.
+        raise ErroDaApi(404, "mapa_indisponivel",
+                        "Este pedido foi consolidado sem os arquivos do mapa. Gere um pedido novo.")
+    validade = cfg.link_expira_s
+    return {
+        "pedido_id": pedido["pedido_id"],
+        "municipios_geojson_url": link(s3, cfg.bucket_processamento, chaves["municipios_geojson"], validade),
+        "focos_geojson_url": link(s3, cfg.bucket_processamento, chaves["focos_geojson"], validade),
+        "links_expiram_em": instante_utc(datetime.now(timezone.utc) + timedelta(seconds=validade)),
+    }
+
+
+def obter_mapa(dynamodb, s3, cfg, pedido_id):
+    pedido = None
+    if pedidos.PADRAO_PEDIDO_ID.fullmatch(pedido_id):
+        pedido = pedidos.ler_pedido(dynamodb, cfg.tabela_pedidos, pedido_id)   # leitura forte
+    if pedido is None:
+        raise ErroDaApi(404, "pedido_nao_encontrado", f"Não existe pedido {pedido_id}.")
+    return montar_mapa(s3, cfg, para_json(pedido))

@@ -1,7 +1,15 @@
 // Estados dos componentes do design system (RF-4B1.3).
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Aviso, BarraProgresso, Botao, CampoData, CartaoMetrica, SeloStatus } from "./index";
+import {
+  Aviso,
+  AvisoAtualizacao,
+  BarraProgresso,
+  Botao,
+  CampoData,
+  CartaoMetrica,
+  SeloStatus,
+} from "./index";
 
 afterEach(cleanup);
 
@@ -122,5 +130,24 @@ describe("Aviso", () => {
     expect(screen.getByText("HTTP 503 · 3ª tentativa")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(tentar).toHaveBeenCalledOnce();
+  });
+});
+
+describe("AvisoAtualizacao (faixas do handoff 2.14)", () => {
+  it.each([
+    [30, "Atualizado agora", false],
+    [130, "Atualizado há 2 min", false],
+    [200, "Atualizado há 3 min", true],
+    [3700, "Atualizado há 1 h", true],
+  ])("%i s → %s", (segundos, texto, temAtualizar) => {
+    render(<AvisoAtualizacao idadeSegundos={segundos} onAtualizar={() => undefined} />);
+    expect(screen.getByRole("status").textContent?.startsWith(texto)).toBe(true);
+    expect(screen.queryByRole("button", { name: "Atualizar" }) !== null).toBe(temAtualizar);
+  });
+
+  it("falha ao atualizar: 'Não atualizou' + Tentar de novo", () => {
+    render(<AvisoAtualizacao idadeSegundos={720} falhou onAtualizar={() => undefined} />);
+    expect(screen.getByRole("status").textContent).toContain("Não atualizou há 12 min");
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });

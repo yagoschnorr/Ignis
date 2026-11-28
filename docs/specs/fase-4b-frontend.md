@@ -47,10 +47,10 @@ Uma página única (Ignis) em React + TypeScript + Leaflet, igual às telas do C
 **Requisitos**
 
 - **RF-4B2.1 Back-end, ingestão.** Malha simplificada dos 144 municípios em `frontend/public/dados/municipios_pa.geojson` (tolerância escolhida para ficar abaixo de 1 MB, registrada em `docs/decisoes.md`).
-- **RF-4B2.2 Back-end, processamento.** A consolidação grava `municipios_contagem.geojson` e `focos.geojson` (C-5) com `ContentType: application/geo+json`; as chaves entram em `pedido_consolidado` e em `publico/mapa_atual.json`.
+- **RF-4B2.2 Back-end, processamento.** A consolidação grava `municipios_contagem.geojson` e `focos.geojson` (C-5) com `ContentType: application/geo+json` e `ContentEncoding: gzip` (D-4B2.2); as chaves entram em `pedido_consolidado` e em `publico/mapa_atual.json`, que passa a ter também `total_focos` e `municipios_com_focos` para o cartão da tela 1 (C-6.7).
 - **RF-4B2.3 Back-end, entrada.** `GET /relatorios/{id}/mapa` (C-6.5) e os campos GeoJSON de `GET /mapa-publico` (C-6.7), usando só chaves recebidas no evento ou lidas de `publico/`.
 - **RF-4B2.4 CORS de leitura no bucket de processamento** (em `dados.yaml`): `GET` e `HEAD`, origem `*`, sem credenciais. Necessário porque o navegador busca os GeoJSON por `fetch` direto no S3 por link pré-assinado, que é outra origem. O acesso continua exigindo a assinatura do link.
-- **RF-4B2.5** `features/mapa/` com `MapaPara` (react-leaflet) limitado ao Pará; fundo claro padrão (OpenStreetMap) e satélite de fonte pública; limites municipais; coroplético com as classes do handoff; focos como pontos com renderizador `canvas`; legenda; controle de camadas; popup com nome, código, total e callback `onVerDetalhes(codIbge)`.
+- **RF-4B2.5** `features/mapa/` com `MapaPara` (react-leaflet) limitado ao Pará; fundo claro padrão (Esri World Light Gray Canvas, com dados do OpenStreetMap, D-4B2.3) e satélite de fonte pública (Esri World Imagery); limites municipais; coroplético com as classes do handoff; focos como pontos com renderizador `canvas`; legenda; controle de camadas; popup com nome, código, total e callback `onVerDetalhes(codIbge)`.
 - **RF-4B2.6** Hooks `useMapaPublico()` e `useMapaDoPedido(pedidoId)`; o `index.ts` exporta só componente, hooks e tipos públicos.
 - **RF-4B2.7** Tela 1: mapa público com "atualizado há X min" calculado de `gerado_em` e `concluido_em`; sem pedido concluído (404 `sem_mapa_publico`), estado vazio do design com a malha estática.
 
@@ -135,7 +135,7 @@ R3 (cliente com prazo, tentativas e chave), R4 (leitura forte no acompanhamento,
 
 ## 5. Pontos em aberto
 
-- **Fonte da imagem de satélite**: escolher uma fonte pública cujos termos permitam uso acadêmico com atribuição e registrar em `docs/decisoes.md`.
+- **Fonte da imagem de satélite**: resolvido, Esri World Imagery com atribuição. Fundo claro: Esri World Light Gray Canvas, porque o CARTO Positron sugerido no handoff passou a exigir chave de API (D-4B2.3).
 - **CORS do bucket** (RF-4B2.4) é acréscimo da spec ao plano: sem ele, o `fetch` dos GeoJSON por link pré-assinado é bloqueado pelo navegador. A alternativa é a API repassar o conteúdo, mais simples no CORS e mais pesada na API.
 - Zonas locais: rodando fora da AWS, só existe a zona `local`; o front mostra as zonas que vierem na resposta.
 - **Rotas do front × caminhos da API** (D-4B1.4): as rotas sugeridas no handoff (`/relatorios/...`) coincidem com os caminhos da API, e o C-6.9 só devolve `index.html` fora deles. Decidir na 4B.3 (prefixo próprio, rotas por hash ou `Accept: text/html`).

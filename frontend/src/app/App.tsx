@@ -1,22 +1,27 @@
 /**
- * Layout do Ignis (RF-4B1.5): barra superior, trilho de ícones, painel lateral
- * recolhível e a área do mapa (ainda vazia na 4B.1; o mapa entra na 4B.2).
+ * Layout do Ignis: barra superior, trilho de ícones, painel lateral recolhível
+ * e o mapa do Pará por baixo de tudo.
  *
- * app/ é o ÚNICO lugar que liga uma feature à outra (RG-4B.1). Por enquanto só
- * controla qual painel está aberto; as telas de cada feature entram nas
- * subfases 4B.2 a 4B.4.
+ * app/ é o ÚNICO lugar que liga uma feature à outra (RG-4B.1). Na 4B.2, ele
+ * mostra o mapa público (tela 1); as telas de pedido, resultado e histórico
+ * entram nas subfases 4B.3 e 4B.4.
  */
 import { Activity, Clock, Info, Map as IconeMapa, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { CartaoMapaPublico, MapaPara, useMapaPublico, type SituacaoPainel } from "@/features/mapa";
 import {
-  CreditoDados,
+  Aviso,
+  AvisoAtualizacao,
   idDoItemDoTrilho,
   PainelLateral,
+  SeloStatus,
   TrilhoIcones,
   type ItemTrilho,
 } from "@/shared/ui";
+import { formatarPeriodo, useRelogio } from "@/shared/utils";
 import estilos from "./App.module.css";
 import { BarraSuperior } from "./BarraSuperior";
+import { codigoTecnico } from "./erros";
 
 type IdTrilho = "mapa" | "novo" | "pedido" | "historico" | "sobre";
 type Painel = Exclude<IdTrilho, "mapa">;
@@ -50,6 +55,8 @@ export function App() {
   // null = tela 1 (mapa público, painel fechado).
   const [painel, setPainel] = useState<Painel | null>(null);
   const [recolhido, setRecolhido] = useState(false);
+  const mapaPublico = useMapaPublico();
+  const agora = useRelogio();
 
   function abrir(id: IdTrilho) {
     if (id === "mapa") {
@@ -63,10 +70,11 @@ export function App() {
   }
 
   // Esc recolhe o painel e devolve o foco ao item do trilho (handoff 2.3 e 7.2).
+  // Se o mapa já usou o Esc (popup ou menu de camadas), ele chega aqui com defaultPrevented.
   useEffect(() => {
     if (!painel || recolhido) return;
     function aoTeclar(evento: KeyboardEvent) {
-      if (evento.key !== "Escape" || !painel) return;
+      if (evento.key !== "Escape" || evento.defaultPrevented || !painel) return;
       setRecolhido(true);
       document.getElementById(idDoItemDoTrilho(painel))?.focus();
     }
@@ -75,13 +83,14 @@ export function App() {
   }, [painel, recolhido]);
 
   const config = painel ? PAINEIS[painel] : null;
-  // Onde fica o crédito: ao lado do painel aberto, para nunca ficar coberto (RG-4B.4).
-  const posicaoCredito =
-    !config || recolhido
-      ? estilos.creditoSemPainel
-      : config.largo
-        ? estilos.creditoPainelLargo
-        : estilos.creditoPainel;
+  const situacaoPainel: SituacaoPainel =
+    !config || recolhido ? "fechado" : config.largo ? "largo" : "aberto";
+  const { publico } = mapaPublico;
+  const periodo = publico ? { inicio: publico.data_inicio, fim: publico.data_fim } : null;
+  const telaInicio = situacaoPainel === "fechado" && painel === null;
+  const idadeSegundos = publico
+    ? Math.max(0, (agora - new Date(publico.gerado_em).getTime()) / 1000)
+    : null;
 
   return (
     <div className={estilos.tela}>
@@ -93,6 +102,19 @@ export function App() {
         acao={painel === "novo" ? "historico" : "novo-relatorio"}
         onNovoRelatorio={() => abrir("novo")}
         onHistorico={() => abrir("historico")}
+        estado={
+          publico ? (
+            <>
+              <SeloStatus tipo="CONCLUIDO" escuro />
+              <span>
+                Último relatório:{" "}
+                <strong className="tnum">
+                  {formatarPeriodo(publico.data_inicio, publico.data_fim)}
+                </strong>
+              </span>
+            </>
+          ) : null
+        }
       />
       <TrilhoIcones itens={ITENS} itemDoPe={SOBRE} ativo={painel ?? "mapa"} onSelecionar={abrir} />
 
@@ -111,16 +133,53 @@ export function App() {
         />
       ) : null}
 
-      {/* Área do mapa: tela inteira, por baixo de tudo (o Leaflet entra na 4B.2). */}
+      {/* Mapa: tela inteira, por baixo de tudo. */}
       <main
         id="conteudo"
         tabIndex={-1}
         className={estilos.mapa}
         role="region"
         aria-label="Mapa de focos de queimada por município do Pará"
-      />
+      >
+        <MapaPara
+          dados={mapaPublico.dados}
+          carregando={mapaPublico.estado === "carregando"}
+          periodo={periodo}
+          painel={situacaoPainel}
+          tituloLegenda={painel === "novo" ? "Último relatório" : "Focos por município"}
+        />
+      </main>
 
-      <CreditoDados className={`${estilos.credito} ${posicaoCredito}`} />
+      {telaInicio ? (
+        <CartaoMapaPublico
+          estado={mapaPublico.estado}
+          publico={publico}
+          onGerarPrimeiro={() => abrir("novo")}
+        />
+      ) : null}
+
+      {telaInicio && publico ? (
+        <AvisoAtualizacao
+          className={estilos.avisoAtualizacao}
+          idadeSegundos={idadeSegundos}
+          atualizando={mapaPublico.atualizando}
+          falhou={mapaPublico.erro !== null}
+          onAtualizar={mapaPublico.atualizar}
+        />
+      ) : null}
+
+      {/* Primeira carga falhou e não há mapa anterior: tela 8b (o detalhe completo entra na 4B.4). */}
+      {mapaPublico.estado === "erro" && mapaPublico.erro ? (
+        <div className={estilos.avisoErro}>
+          <Aviso
+            titulo="Servidor indisponível"
+            texto="Não conseguimos falar com o Ignis agora. O mapa abaixo é o último que carregou; nenhum pedido foi perdido."
+            onTentarDeNovo={mapaPublico.atualizar}
+            tentando={mapaPublico.atualizando}
+            codigo={codigoTecnico(mapaPublico.erro)}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

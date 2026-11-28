@@ -17,23 +17,20 @@
   outline-offset: calc(-1 * var(--border-ring));
 }
 
-.credito {
+/* "Atualizado há N min": no topo, no centro da área livre à direita do cartão (handoff 2.14). */
+.avisoAtualizacao {
   position: absolute;
-  bottom: var(--space-4);
-  z-index: var(--z-map-ui);
+  top: var(--sobre-mapa-topo);
+  left: calc((100% + var(--sobre-mapa-esquerda) + var(--resumo-w)) / 2);
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
 }
 
-/* Painel fechado: left 80 (handoff 2.16). */
-.creditoSemPainel {
-  left: var(--sobre-mapa-esquerda);
-}
-
-/* Painel aberto: onde começa a legenda horizontal, left 512 = 80 + 400 + 32. */
-.creditoPainel {
-  left: calc(var(--sobre-mapa-esquerda) + var(--panel-w) + var(--space-8));
-}
-
-/* Histórico (painel de 720): left 816 = 80 + 720 + 16 (tela 7). */
-.creditoPainelLargo {
-  left: calc(var(--sobre-mapa-esquerda) + var(--panel-w-largo) + var(--space-4));
+/* Servidor indisponível (tela 8b): centralizado na área livre do mapa. */
+.avisoErro {
+  position: absolute;
+  top: calc(var(--sobre-mapa-topo) + var(--space-12));
+  left: calc((100% + var(--sobre-mapa-esquerda) + var(--resumo-w)) / 2);
+  z-index: var(--z-toast);
+  transform: translateX(-50%);
 }

@@ -93,6 +93,15 @@ As quatro regras estão em `frontend/eslint.config.js` (`no-restricted-imports`)
 
 Ao fim de cada subfase, passam `npm run typecheck`, `npm run lint`, `npm run test` e `npm run build`. O TypeScript fica em modo `strict` (mais `noUncheckedIndexedAccess`), sem `any` explícito.
 
+## Feature `mapa` (4B.2)
+
+- **O que exporta** (`@/features/mapa`): `MapaPara`, `CartaoMapaPublico`, `useMapaPublico()`, `useMapaDoPedido(pedidoId)` e os tipos públicos.
+- **O mapa só desenha** o que o processamento produziu: `municipios_contagem.geojson` (coroplético) e `focos.geojson` (pontos), baixados do S3 por link pré-assinado (C-6.5 e C-6.7). Nenhuma contagem é feita no navegador.
+- **Malha estática:** `public/dados/municipios_pa.geojson` (limites) e `public/dados/contorno_pa.geojson` (contorno do estado) aparecem antes do relatório carregar e no estado vazio. Para gerar de novo: `make malha-web`, na raiz.
+- **Classes do coroplético:** `features/mapa/classes.ts`, com limites fixos 25, 100, 250, 500 e 1.000.
+- **Fundos:** Esri Light Gray Canvas (claro, padrão) e Esri World Imagery (satélite), com as atribuições das fontes. O fundo e as camadas escolhidos ficam em `localStorage` (`ignis.camadas`).
+- **Panes do Leaflet:** `focos` (450), `selecao` (440), `limites` (430) e `coropletico` (420). Controles, legenda e crédito são React por cima do mapa.
+
 ## Componentes de `shared/ui/` (4B.1)
 
 | Componente | Handoff | Estados |
@@ -106,6 +115,7 @@ Ao fim de cada subfase, passam `npm run typecheck`, `npm run lint`, `npm run tes
 | `Aviso` | 2.15 | flutuante ou inline; "Tentar de novo" com "Tentando…"; código técnico; `role="alert"` |
 | `CampoData` | 2.4 | hover, foco (borda + halo), erro ligado por `aria-describedby`, desabilitado |
 | `CreditoDados` | 2.16 | claro ou escuro (satélite) |
+| `AvisoAtualizacao` | 2.14 | agora (ponto verde), 2 min (relógio), ≥ 3 min (âmbar + Atualizar), horas, falhou (Tentar de novo), atualizando |
 | `Esqueleto`, `Girador` | 2 | carregando (param com `prefers-reduced-motion`) |
 
 ## Diferenças conhecidas em relação ao design
@@ -116,3 +126,6 @@ Lista mantida até a 4B.5 (RF-4B5.2). Cada item fica com o motivo e a aprovaçã
 | --- | --- | --- | --- |
 | Barra superior | Símbolo da marca com o ícone `Flame` do lucide | O handoff descreve o símbolo (32 px) mas não traz o arquivo | Proposta (D-4B1.6) |
 | Campo de data | Só a data (dd/mm/aaaa), sem hora | A API recebe dias inteiros (C-6.1, D-1.3); o handoff desenha dd/mm/aaaa hh:mm | A decidir na 4B.3 (D-4B1.5) |
+| Fundo claro do mapa | Esri World Light Gray Canvas, em vez do CARTO Positron | O CARTO passou a exigir chave de API; o fundo da Esri traz nomes de países | Confirmada (D-4B2.3) |
+| Popup | Abre no ponto clicado, sem o gráfico mensal | O centroide pode cair fora do município; o gráfico entra com o detalhe (4B.4) | Proposta (D-4B2.4) |
+| Pontos dos focos | Com os dados reais, cobrem boa parte do sul do Pará | As telas usam poucos pontos fictícios | Registro (D-4B2.5) |

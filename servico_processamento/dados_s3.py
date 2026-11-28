@@ -17,6 +17,7 @@ import geopandas as gpd
 import pandas as pd
 
 from comum import logs
+from servico_processamento import geojson
 
 PASTA_CACHE = os.path.join(tempfile.gettempdir(), "queimadas")
 PREFIXO_FOCOS = "dados/focos/"
@@ -60,6 +61,13 @@ class Dados:
         self._caminhos = caminhos_focos       # {2024: "/tmp/queimadas/dados/focos/focos_pa_2024.parquet"}
         self._por_ano = {}                    # anos já lidos do disco
         self._ultimo = (None, None)           # (anos, DataFrame) do último período pedido
+        self._simplificada = None             # malha simplificada, feita na 1ª consolidação
+
+    def malha_simplificada(self):
+        """Malha simplificada para o mapa web (4B.2), calculada uma vez por processo."""
+        if self._simplificada is None:
+            self._simplificada = geojson.simplificar_malha(self.malha)
+        return self._simplificada
 
     def anos(self):
         return sorted(self._caminhos)

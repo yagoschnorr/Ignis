@@ -57,3 +57,16 @@
 .espaco {
   flex: 1;
 }
+
+.estado {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--type-body-sm-size);
+  color: var(--night-text);
+}
+
+.estado strong {
+  color: var(--surface-0);
+  font-weight: var(--type-label-weight);
+}

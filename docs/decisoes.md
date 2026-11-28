@@ -458,3 +458,59 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 - **Trilho:** cada item tem como nome acessível o rótulo visível ("Mapa"). A dica ("Mapa público") aparece no hover e no foco.
 - **Conferência visual:** captura em 1440 × 900 do build com o painel fechado, comparada com o esqueleto das telas 1 e 3: barra, trilho, "Sobre" no pé e crédito em left 80 / bottom 16. A comparação lado a lado de cada estado fica para o pull request (CA-4B1.3).
 - **Situação:** proposta.
+
+---
+
+## Fase 4B.2 — Feature mapa e os dados que ela usa
+
+### D-4B2.1 Malha simplificada: tolerância de 0,005°
+
+- **Decisão:** `shapely.coverage_simplify` com tolerância de **0,005°** (cerca de 550 m, meio pixel no zoom 7, que é o enquadramento do Pará) e coordenadas com 5 casas. A malha estática `frontend/public/dados/municipios_pa.geojson` ficou com **574 KB** e 144 municípios, abaixo de 1 MB (RF-4B2.1). Fica versionada no Git, porque é dado de referência pequeno e não muda. É gerada por `make malha-web`.
+- **Por que `coverage_simplify`:** simplificar município por município abre frestas e sobreposições entre vizinhos. Essa função simplifica a malha inteira e mantém as divisas iguais dos dois lados.
+- **Tolerâncias medidas:** 0,002° → 1,3 MB (passa do limite); 0,005° → 635 KB; 0,01° → 342 KB (fica serrilhado no zoom 8).
+- **Contorno do estado:** `contorno_pa.geojson` (58 KB), a união dos municípios simplificados, para a linha de 2 px do handoff (4.3).
+- **A consolidação usa a mesma tolerância** no `municipios_contagem.geojson` (`servico_processamento/geojson.py`).
+- **Situação:** proposta.
+
+### D-4B2.2 GeoJSON do pedido comprimidos com gzip
+
+- **Decisão:** `municipios_contagem.geojson` e `focos.geojson` vão para o S3 com `ContentEncoding: gzip`, e o navegador descomprime sozinho. Com os dados reais de 2024, o `focos.geojson` cai para **695 KB** comprimido (56.068 pontos), e o de municípios para 182 KB.
+- **Regra dos focos:** cada foco recebe o município pela mesma regra da contagem (RF-2.2: borda incluída; na divisa, o menor código). A soma por município bate com `resultados`. Conferido com os dados reais de 2024: 56.068 pontos, como no relatório da Fase 1.
+- **Contratos alterados:**
+  - **C-5:** ContentEncoding dos dois arquivos; `publico/mapa_atual.json` ganha `total_focos` e `municipios_com_focos`.
+  - **C-6.5:** novo erro 404 `mapa_indisponivel`, para pedido consolidado antes da 4B.2.
+  - **C-6.7:** a resposta ganha `total_focos` e `municipios_com_focos`, que o cartão da tela 1 mostra, e os dois links GeoJSON; esses campos vêm `null` se o mapa público for anterior à 4B.2.
+- **Risco para a Fase 6:** um período de vários anos tem centenas de milhares de pontos (2020–2024 ≈ 230 mil). O download comprimido continua pequeno, mas o desenho no navegador fica mais lento. Medir na Fase 6; a camada "Pontos dos focos" pode ser desligada no menu.
+- **Situação:** proposta.
+
+### D-4B2.3 Fundos do mapa
+
+- **Decisão:**
+  - **Satélite:** Esri World Imagery, escolhido pela equipe, com a atribuição "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics…".
+  - **Fundo claro:** Esri World Light Gray Canvas, com a atribuição "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors".
+- **Mudança na implementação:** a equipe tinha escolhido o CARTO Positron, sugerido no handoff. Na conferência visual, os tiles do CARTO vieram com a marca "API KEY REQUIRED": o serviço passou a exigir chave de API. A equipe trocou pelo cinza-claro da Esri, que funciona sem chave e é o mais parecido com as telas. O OpenStreetMap padrão foi descartado: é colorido e com rótulos, e disputa com as cores do coroplético.
+- **Atribuição:** o controle de atribuição do Leaflet fica no canto inferior direito, acima da escala. O crédito "Dados: Programa Queimadas/INPE" aparece em todas as camadas (RG-4B.4).
+- **Spec atualizada:** RF-4B2.5 e o ponto em aberto da fonte de satélite.
+- **Situação:** confirmada pela equipe.
+
+### D-4B2.4 Como o front desenha o mapa
+
+- **Cores pelos tokens:** o Leaflet recebe as cores como texto. Para não repetir `#fff1a8` no código (RG-4B.2), `lerToken("--map-c1")` lê o valor do `tokens.css` carregado na página.
+- **Pontos dos focos:** `L.circleMarker` num `L.canvas()` próprio, no pane `focos` e sem clique, para o clique cair no município de baixo. O raio muda com o zoom, como no handoff 4.4.
+- **Zoom fracionado:** `zoomSnap` de 0,25, para o Pará preencher a área livre ao enquadrar com o painel aberto ou fechado.
+- **Popup:**
+  - abre no ponto clicado, e não no centroide, que pode cair fora de um município côncavo (o handoff sugere `polylabel`, uma dependência a mais);
+  - mostra nome, código IBGE, total, classe, posição no ranking e o crédito;
+  - "Ver detalhes" só aparece quando o `app/` passa o `onVerDetalhes` (4B.4);
+  - o gráfico mensal entra com o detalhe do município (4B.4).
+- **Esc:** o mapa trata o Esc antes do `app/` (fase de captura) e marca o evento. A ordem do handoff 7.2 fica: primeiro o popup, depois o menu de camadas, depois o painel.
+- **"Atualizado há N min":** calculado de `gerado_em`, a hora em que a API leu o mapa público. O `concluido_em` aparece no cartão como período do relatório. O mapa público é lido de novo a cada 60 s e os GeoJSON só são baixados de novo quando o pedido publicado muda.
+- **Situação:** proposta.
+
+### D-4B2.5 Conferência visual sem a AWS
+
+- **Como foi feita:** com os dados locais de 2024, gerei os dois GeoJSON pela mesma função da consolidação e respondi o `/mapa-publico` com um servidor falso na porta 8000, só para a captura, fora do repositório. A captura em 1440 × 900 confere com a tela 1: barra com selo Concluído e "Último relatório", cartão do mapa público, "Atualizado agora", controles, legenda vertical, crédito, escala e atribuição.
+- **Diferenças vistas:**
+  - com os dados reais, os pontos cobrem boa parte do sul do Pará, enquanto as telas usam poucos pontos fictícios;
+  - o fundo cinza-claro da Esri traz os nomes de países ("BRAZIL", "FRENCH GUIANA").
+- **Pendente para a equipe:** conferir com a stack real depois de `make implantar` (CORS) e de um pedido novo (CA-4B2.2, CA-4B2.3 e CA-4B2.5).

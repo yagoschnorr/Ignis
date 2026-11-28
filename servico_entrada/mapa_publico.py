@@ -49,12 +49,23 @@ def obter(s3, cfg):
             raise
         atual = json.loads(objeto["Body"].read())
 
+        chaves = atual.get("chaves", {})
+
+        def link_ou_nada(nome):
+            # Mapa publicado antes da 4B.2 não tem os GeoJSON: o campo vai nulo.
+            chave = chaves.get(nome)
+            return link(s3, cfg.bucket_processamento, chave, cfg.link_expira_s) if chave else None
+
         resposta = {
             "pedido_id": atual["pedido_id"],
             "data_inicio": atual["data_inicio"],
             "data_fim": atual["data_fim"],
             "concluido_em": atual["concluido_em"],
+            "total_focos": atual.get("total_focos"),
+            "municipios_com_focos": atual.get("municipios_com_focos"),
             "mapa_png_url": link(s3, cfg.bucket_processamento, CHAVE_PNG, cfg.link_expira_s),
+            "municipios_geojson_url": link_ou_nada("municipios_geojson"),
+            "focos_geojson_url": link_ou_nada("focos_geojson"),
             "gerado_em": instante_utc(),   # quando a API leu o arquivo
             "max_idade_s": cfg.cache_mapa_publico_s,
         }

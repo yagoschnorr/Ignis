@@ -1,0 +1,347 @@
+/**
+ * Mapa do Pará (RF-4B2.5, handoff seção 4): fundo claro ou satélite, coroplético
+ * da contagem, limites municipais, contorno do estado e pontos dos focos.
+ *
+ * O componente só DESENHA o que os trabalhadores produziram (municipios_contagem
+ * e focos do pedido): nenhuma contagem é feita no navegador.
+ *
+ * Camadas (panes do Leaflet), de cima para baixo: focos (450), seleção (440),
+ * limites (430), coroplético (420) e os tiles de fundo. Controles, legenda e
+ * crédito são elementos React por cima do mapa, fora do Leaflet (handoff 4.3).
+ */
+import L, { type GeoJSON as CamadaGeoJSON, type Layer, type LeafletMouseEvent } from "leaflet";
+import "leaflet/dist/leaflet.css";
+import type { Feature, Geometry } from "geojson";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GeoJSON, MapContainer, Pane, Popup, ScaleControl, TileLayer } from "react-leaflet";
+import { CreditoDados } from "@/shared/ui";
+import { formatarInteiro, lerToken } from "@/shared/utils";
+import { tokenDaClasse } from "../classes";
+import { useCamadas } from "../hooks/useCamadas";
+import { useMalhaEstatica } from "../hooks/useMalhaEstatica";
+import type { DadosDoMapa, PropriedadesMunicipio, SituacaoPainel } from "../types";
+import { CamadaFocos } from "./CamadaFocos";
+import { ControlesMapa } from "./ControlesMapa";
+import { LegendaMapa } from "./LegendaMapa";
+import estilos from "./MapaPara.module.css";
+import { PopupMunicipio, type MunicipioSelecionado } from "./PopupMunicipio";
+
+// Retângulo que envolve o Pará (sul, oeste) – (norte, leste).
+const LIMITES_PARA = L.latLngBounds([-9.85, -58.9], [2.65, -46.05]);
+// Até onde dá para arrastar o mapa: o Pará com folga, para o mapa não "fugir".
+const LIMITE_DE_NAVEGACAO = LIMITES_PARA.pad(0.4);
+
+// Folga do enquadramento para o estado caber na área livre (handoff, seção 3).
+const FOLGAS: Record<
+  SituacaoPainel,
+  { topoEsquerda: [number, number]; baixoDireita: [number, number] }
+> = {
+  fechado: { topoEsquerda: [80, 72], baixoDireita: [72, 24] },
+  aberto: { topoEsquerda: [496, 72], baixoDireita: [72, 112] },
+  largo: { topoEsquerda: [816, 72], baixoDireita: [72, 24] },
+};
+
+// Fundos de mapa (D-4B2.3), com a atribuição exigida por cada fonte.
+const FUNDOS = {
+  // Cinza-claro sem rótulos, como nas telas. O CARTO Positron sugerido no handoff
+  // passou a exigir chave de API (D-4B2.3).
+  claro: {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    atribuicao:
+      'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 16,
+  },
+  satelite: {
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    atribuicao:
+      "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    maxZoom: 19,
+  },
+} as const;
+
+const AVISO_SATELITE = "O satélite não carregou. Voltamos ao mapa claro.";
+
+interface Props {
+  /** Relatório concluído (coroplético e pontos). null: só a malha estática. */
+  dados: DadosDoMapa | null;
+  carregando?: boolean;
+  /** Período do relatório, para a legenda. */
+  periodo?: { inicio: string; fim: string } | null;
+  painel?: SituacaoPainel;
+  /** "Focos por município" (padrão) ou "Último relatório" quando o mapa é contexto. */
+  tituloLegenda?: string;
+  /** "Ver detalhes" no popup. O app/ liga ao detalhe do município (4B.4). */
+  onVerDetalhes?: (codIbge: string) => void;
+}
+
+type Selecionado = MunicipioSelecionado & { posicaoNoMapa: L.LatLng };
+type FeicaoMunicipio = Feature<Geometry, PropriedadesMunicipio>;
+
+export function MapaPara({
+  dados,
+  carregando = false,
+  periodo = null,
+  painel = "fechado",
+  tituloLegenda = "Focos por município",
+  onVerDetalhes,
+}: Props) {
+  const [mapa, setMapa] = useState<L.Map | null>(null);
+  const [camadas, mudarCamadas] = useCamadas();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [selecionado, setSelecionado] = useState<Selecionado | null>(null);
+  const [avisoSatelite, setAvisoSatelite] = useState<string | null>(null);
+  const camadaMunicipios = useRef<CamadaGeoJSON | null>(null);
+  const errosSatelite = useRef<number[]>([]);
+
+  const malha = useMalhaEstatica();
+  const municipios = dados?.municipios ?? malha?.municipios ?? null;
+  const comContagem = dados !== null;
+  const satelite = camadas.fundo === "satelite";
+
+  // Posição de cada município no ranking (empate fica na mesma posição).
+  const posicoes = useMemo(() => {
+    const totais = (dados?.municipios.features ?? []).map((f) => f.properties.total_focos ?? 0);
+    const mapaPosicoes = new Map<string, number>();
+    for (const feicao of dados?.municipios.features ?? []) {
+      const total = feicao.properties.total_focos ?? 0;
+      mapaPosicoes.set(
+        feicao.properties.cod_ibge,
+        1 + totais.filter((outro) => outro > total).length,
+      );
+    }
+    return mapaPosicoes;
+  }, [dados]);
+
+  const enquadrar = useCallback(
+    (animar: boolean) => {
+      const folga = FOLGAS[painel];
+      mapa?.fitBounds(LIMITES_PARA, {
+        paddingTopLeft: folga.topoEsquerda,
+        paddingBottomRight: folga.baixoDireita,
+        animate: animar,
+      });
+    },
+    [mapa, painel],
+  );
+
+  // Ao abrir ou fechar o painel, o mapa desliza para o Pará caber na área livre.
+  useEffect(() => {
+    enquadrar(true);
+  }, [enquadrar]);
+
+  // Esc fecha o popup e, depois, o menu de camadas, antes de o app/ recolher o painel
+  // (handoff 7.2). A fase de captura faz este tratador rodar primeiro.
+  useEffect(() => {
+    if (!selecionado && !menuAberto) return;
+    function aoTeclar(evento: KeyboardEvent) {
+      if (evento.key !== "Escape") return;
+      evento.preventDefault();
+      if (selecionado) {
+        setSelecionado(null);
+        mapa?.getContainer().focus();
+      } else {
+        setMenuAberto(false);
+      }
+    }
+    document.addEventListener("keydown", aoTeclar, true);
+    return () => document.removeEventListener("keydown", aoTeclar, true);
+  }, [selecionado, menuAberto, mapa]);
+
+  // Satélite com 5 tiles falhando em 5 s: volta ao fundo claro e avisa (handoff 4.5).
+  const aoFalharTile = useCallback(() => {
+    const agora = Date.now();
+    errosSatelite.current = [
+      ...errosSatelite.current.filter((instante) => agora - instante < 5000),
+      agora,
+    ];
+    if (errosSatelite.current.length >= 5) {
+      errosSatelite.current = [];
+      mudarCamadas({ fundo: "claro" });
+      setAvisoSatelite(AVISO_SATELITE);
+    }
+  }, [mudarCamadas]);
+
+  // Estilo de cada município (handoff 4.3). As cores vêm dos tokens.
+  const estilo = useCallback(
+    (feicao?: FeicaoMunicipio) => {
+      const total = feicao?.properties.total_focos;
+      const pintar = comContagem && camadas.coropletico && total !== undefined;
+      return {
+        fillColor:
+          total !== undefined ? lerToken(tokenDaClasse(total)) : lerToken("--map-sem-focos"),
+        fillOpacity: !pintar ? 0 : satelite ? (total === 0 ? 0 : 0.9) : 1,
+        color: lerToken(satelite ? "--map-limite-sat" : "--map-limite"),
+        opacity: satelite ? 0.7 : 1,
+        weight: camadas.limites ? 1 : 0,
+      };
+    },
+    [comContagem, camadas.coropletico, camadas.limites, satelite],
+  );
+
+  const aoCriarMunicipio = useCallback(
+    (feicao: FeicaoMunicipio, camada: Layer) => {
+      const { cod_ibge: codIbge, nome, total_focos: total } = feicao.properties;
+      const texto =
+        comContagem && total !== undefined ? `${nome} · ${formatarInteiro(total)} focos` : nome;
+      camada.bindTooltip(texto, { sticky: true, direction: "top", className: estilos.dica });
+      camada.on({
+        mouseover: () => {
+          (camada as L.Path).setStyle({ color: lerToken("--brand-500"), weight: 2, opacity: 1 });
+          (camada as L.Path).bringToFront();
+        },
+        mouseout: () => camadaMunicipios.current?.resetStyle(camada),
+        click: (evento: LeafletMouseEvent) => {
+          setMenuAberto(false);
+          setSelecionado({
+            codIbge,
+            nome,
+            total: comContagem ? total : undefined,
+            posicao: posicoes.get(codIbge),
+            posicaoNoMapa: evento.latlng,
+          });
+        },
+      });
+    },
+    [comContagem, posicoes],
+  );
+
+  const feicaoSelecionada = selecionado
+    ? municipios?.features.find((f) => f.properties.cod_ibge === selecionado.codIbge)
+    : undefined;
+  const formaLegenda = painel === "fechado" ? "vertical" : "horizontal";
+  // Recria a camada de municípios quando o dado ou o estilo mudam (o GeoJSON do react-leaflet não reestiliza sozinho).
+  const chaveMunicipios = `${dados ? "relatorio" : "malha"}-${municipios?.features.length ?? 0}-${camadas.fundo}-${camadas.limites}-${camadas.coropletico}`;
+
+  return (
+    <div
+      className={`${estilos.mapa} ${painel !== "fechado" ? estilos.comPainel : ""} ${satelite ? estilos.satelite : ""}`}
+    >
+      <MapContainer
+        ref={setMapa}
+        className={estilos.leaflet}
+        bounds={LIMITES_PARA}
+        boundsOptions={{
+          paddingTopLeft: FOLGAS[painel].topoEsquerda,
+          paddingBottomRight: FOLGAS[painel].baixoDireita,
+        }}
+        maxBounds={LIMITE_DE_NAVEGACAO}
+        maxBoundsViscosity={0.8}
+        minZoom={5}
+        // Zoom fracionado: o Pará preenche a área livre sem sobrar faixa (o enquadramento não fica preso a inteiros).
+        zoomSnap={0.25}
+        zoomDelta={0.5}
+        maxZoom={FUNDOS[camadas.fundo].maxZoom}
+        zoomControl={false}
+        keyboard
+      >
+        <TileLayer
+          key={camadas.fundo}
+          url={FUNDOS[camadas.fundo].url}
+          attribution={FUNDOS[camadas.fundo].atribuicao}
+          maxZoom={FUNDOS[camadas.fundo].maxZoom}
+          eventHandlers={satelite ? { tileerror: aoFalharTile } : {}}
+        />
+        <Pane name="coropletico" style={{ zIndex: 420 }} />
+        <Pane name="limites" style={{ zIndex: 430 }} />
+        <Pane name="selecao" style={{ zIndex: 440 }} />
+        <Pane name="focos" style={{ zIndex: 450 }} />
+
+        {municipios ? (
+          <GeoJSON
+            key={chaveMunicipios}
+            ref={camadaMunicipios}
+            data={municipios}
+            pane="coropletico"
+            style={estilo as L.StyleFunction}
+            onEachFeature={aoCriarMunicipio as (feicao: Feature, camada: Layer) => void}
+          />
+        ) : null}
+
+        {malha ? (
+          <GeoJSON
+            key={`contorno-${camadas.fundo}`}
+            data={malha.contorno}
+            pane="limites"
+            interactive={false}
+            style={{
+              color: lerToken(satelite ? "--map-limite-sat" : "--map-estado"),
+              weight: 2,
+              fill: false,
+            }}
+          />
+        ) : null}
+
+        {feicaoSelecionada ? (
+          <>
+            <GeoJSON
+              key={`selecao-fundo-${feicaoSelecionada.properties.cod_ibge}`}
+              data={feicaoSelecionada}
+              pane="selecao"
+              interactive={false}
+              style={{ color: lerToken("--accent-cyan"), weight: 5, fill: false }}
+            />
+            <GeoJSON
+              key={`selecao-${feicaoSelecionada.properties.cod_ibge}`}
+              data={feicaoSelecionada}
+              pane="selecao"
+              interactive={false}
+              style={{ color: lerToken("--brand-900"), weight: 1.5, fill: false }}
+            />
+          </>
+        ) : null}
+
+        {dados && camadas.pontos ? <CamadaFocos focos={dados.focos} /> : null}
+
+        {selecionado ? (
+          <Popup
+            position={selecionado.posicaoNoMapa}
+            closeButton={false}
+            className={estilos.popup}
+            offset={[0, -12]}
+            eventHandlers={{ remove: () => setSelecionado(null) }}
+          >
+            <PopupMunicipio
+              municipio={selecionado}
+              onFechar={() => setSelecionado(null)}
+              onVerDetalhes={onVerDetalhes}
+            />
+          </Popup>
+        ) : null}
+
+        <ScaleControl position="bottomright" imperial={false} />
+      </MapContainer>
+
+      <ControlesMapa
+        mapa={mapa}
+        camadas={camadas}
+        onMudarCamadas={(mudanca) => {
+          if (mudanca.fundo) setAvisoSatelite(null);
+          mudarCamadas(mudanca);
+        }}
+        onEnquadrar={() => enquadrar(true)}
+        avisoSatelite={avisoSatelite}
+        menuAberto={menuAberto}
+        onAlternarMenu={setMenuAberto}
+      />
+
+      {painel !== "largo" ? (
+        <LegendaMapa
+          key={`${formaLegenda}-${comContagem}`}
+          forma={formaLegenda}
+          titulo={tituloLegenda}
+          periodo={periodo}
+          carregando={carregando}
+          recolhidaNoInicio={formaLegenda === "vertical" && !comContagem && !carregando}
+        />
+      ) : null}
+
+      {/* Crédito sempre visível (RG-4B.4). Com o painel aberto, ele fica dentro da legenda horizontal. */}
+      {painel !== "aberto" ? (
+        <CreditoDados
+          escuro={satelite}
+          className={`${estilos.credito} ${painel === "largo" ? estilos.creditoLargo : ""}`}
+        />
+      ) : null}
+    </div>
+  );
+}

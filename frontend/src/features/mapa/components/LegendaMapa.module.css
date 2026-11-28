@@ -1,0 +1,198 @@
+.legenda {
+  position: absolute;
+  z-index: var(--z-map-ui);
+  display: flex;
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+  color: var(--ink-900);
+}
+
+.vertical {
+  left: var(--sobre-mapa-esquerda);
+  bottom: var(--legenda-vertical-baixo);
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--legenda-w);
+  padding: var(--space-4);
+}
+
+.horizontal {
+  left: var(--legenda-horizontal-esquerda);
+  bottom: var(--space-4);
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-3) var(--space-5);
+}
+
+.cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.titulo {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-label-weight);
+}
+
+.recolher {
+  display: grid;
+  place-items: center;
+  width: var(--legenda-botao);
+  height: var(--legenda-botao);
+  padding: 0;
+  border: var(--border-hair) solid var(--line-200);
+  border-radius: 50%;
+  background: var(--surface-0);
+  color: var(--ink-700);
+}
+
+.recolher svg,
+.pilula svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+}
+
+.classes,
+.extras,
+.rampa {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.classes {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.classes li,
+.extras li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.amostra {
+  flex: none;
+  width: var(--legenda-amostra-w);
+  height: var(--legenda-amostra-h);
+  border-radius: var(--border-strong);
+}
+
+.semFocos {
+  border: var(--border-hair) solid var(--line-300);
+  background: var(--map-sem-focos);
+}
+
+.ponto {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  margin: 0 calc((var(--legenda-amostra-w) - var(--space-3)) / 2);
+  border: var(--border-hair) solid var(--foco-contorno);
+  border-radius: 50%;
+  background: var(--foco-ponto);
+}
+
+.divisor {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: var(--border-hair) solid var(--line-200);
+}
+
+.extras {
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.horizontal .extras {
+  gap: var(--space-1);
+}
+
+.periodo {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--ink-700);
+}
+
+/* ---- Horizontal ---- */
+.colunaTitulo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--ink-700);
+}
+
+.creditoNaLegenda {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  font-weight: var(--type-label-weight);
+}
+
+.rampa {
+  gap: var(--border-strong);
+}
+
+.rampa li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.amostraRampa {
+  width: var(--legenda-rampa-w);
+  height: var(--legenda-rampa-h);
+}
+
+.rotuloRampa {
+  font-size: var(--legenda-rotulo-size);
+  color: var(--ink-700);
+}
+
+/* ---- Recolhida: pílula com mini-rampa ---- */
+.pilula {
+  position: absolute;
+  z-index: var(--z-map-ui);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-size);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+}
+
+.pilulaVertical {
+  left: var(--sobre-mapa-esquerda);
+  bottom: var(--legenda-vertical-baixo);
+}
+
+.pilulaHorizontal {
+  left: var(--legenda-horizontal-esquerda);
+  bottom: var(--space-4);
+}
+
+.miniRampa {
+  display: inline-flex;
+}
+
+.miniRampa span {
+  width: var(--space-2);
+  height: var(--space-2);
+}

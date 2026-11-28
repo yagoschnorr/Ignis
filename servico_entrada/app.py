@@ -6,7 +6,7 @@ Rodar localmente contra a stack de dados real (Fase 3):
     (ou: make api)
 
 Endpoints: POST /relatorios, GET /relatorios/{id}, GET /relatorios/{id}/resultado,
-GET /relatorios, GET /mapa-publico e GET /saude. Os eventos do processamento são
+GET /relatorios/{id}/mapa, GET /relatorios, GET /mapa-publico e GET /saude. Os eventos do processamento são
 tratados por outro processo, servico_entrada/consumidor_eventos.py (Fase 4).
 
 Ao iniciar, a API carrega a configuração e lê do S3 a lista dos 144
@@ -117,6 +117,13 @@ def obter_resultado(request: Request, pedido_id: str):
     """C-6.3: total, contagem por município e links pré-assinados (15 min)."""
     request.state.pedido_id = pedido_id
     return resultado.obter(aws.cliente("dynamodb"), aws.cliente("s3"), request.app.state.cfg, pedido_id)
+
+
+@app.get("/relatorios/{pedido_id}/mapa")
+def obter_mapa(request: Request, pedido_id: str):
+    """C-6.5: links pré-assinados (15 min) dos GeoJSON do pedido, para o mapa do front-end."""
+    request.state.pedido_id = pedido_id
+    return resultado.obter_mapa(aws.cliente("dynamodb"), aws.cliente("s3"), request.app.state.cfg, pedido_id)
 
 
 @app.get("/mapa-publico")
