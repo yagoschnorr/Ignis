@@ -1,0 +1,39 @@
+/* Esqueleto comum das telas (handoff, seção 3): tudo é posicionado por cima do mapa. */
+.tela {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.mapa {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map);
+  background: var(--map-terra);
+}
+
+.mapa:focus-visible {
+  outline-offset: calc(-1 * var(--border-ring));
+}
+
+.credito {
+  position: absolute;
+  bottom: var(--space-4);
+  z-index: var(--z-map-ui);
+}
+
+/* Painel fechado: left 80 (handoff 2.16). */
+.creditoSemPainel {
+  left: var(--sobre-mapa-esquerda);
+}
+
+/* Painel aberto: onde começa a legenda horizontal, left 512 = 80 + 400 + 32. */
+.creditoPainel {
+  left: calc(var(--sobre-mapa-esquerda) + var(--panel-w) + var(--space-8));
+}
+
+/* Histórico (painel de 720): left 816 = 80 + 720 + 16 (tela 7). */
+.creditoPainelLargo {
+  left: calc(var(--sobre-mapa-esquerda) + var(--panel-w-largo) + var(--space-4));
+}

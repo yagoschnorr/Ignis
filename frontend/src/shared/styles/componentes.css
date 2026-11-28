@@ -1,0 +1,72 @@
+/*
+ * Medidas e cores que o handoff define só na descrição de cada componente
+ * (docs/design/HANDOFF_FRONTEND.md, seção 2), e não no bloco de tokens.
+ *
+ * tokens.css é cópia EXATA do handoff e não é editado aqui. Este arquivo é o
+ * ÚNICO outro lugar com valor literal de cor ou medida (decisão D-4B1.2): os
+ * componentes usam só var(--...). O teste tests/estilos.test.ts reprova
+ * qualquer px, #cor ou rgba() fora de tokens.css e deste arquivo.
+ *
+ * Quando a medida sai de uma conta com tokens, a conta fica escrita aqui.
+ */
+:root {
+  /* ---- Gerais (seção 2, "Estados padrão") ---- */
+  --transicao: 150ms; /* hover */
+  --esqueleto-duracao: 1.4s; /* shimmer do carregando */
+  --icone: 20px; /* lucide, traço 2px */
+  --icone-sm: 16px; /* selos e ajudas */
+  --icone-trilho: 22px;
+  --icone-traco: 2;
+
+  /* ---- Posição dos elementos sobre o mapa (seção 3, esqueleto) ---- */
+  --sobre-mapa-topo: calc(var(--topbar-h) + var(--space-4)); /* 72 */
+  --sobre-mapa-esquerda: calc(var(--rail-w) + var(--space-4)); /* 80 */
+
+  /* ---- TopBar (2.1) ---- */
+  --marca-simbolo: var(--space-8); /* 32 */
+  --marca-texto-size: 20px;
+  --marca-texto-weight: 800;
+  --barra-erro-texto: #ff9b9b; /* "Sem conexão com o servidor", 8,97:1 */
+
+  /* ---- IconRail (2.2) ---- */
+  --trilho-item-w: calc(var(--rail-w) - var(--space-3)); /* 52 */
+  --trilho-item-h: 50px;
+  --trilho-rotulo-size: 10px;
+  --trilho-rotulo-weight: 600;
+
+  /* ---- SidePanel (2.3) ---- */
+  --panel-w-largo: 720px; /* Histórico */
+  --painel-titulo-size: 22px; /* "nas telas: 22 / 28" (tabela de tipografia) */
+  --painel-titulo-line: 28px;
+  --painel-botao: calc(var(--control-size) - var(--space-1)); /* 36 */
+  --painel-aba-w: var(--control-size); /* 40 */
+  --painel-aba-h: 96px;
+
+  /* ---- Button (2.5) ---- */
+  --botao-h-sm: calc(var(--control-size) - var(--space-1)); /* 36 */
+
+  /* ---- StatusBadge (2.6) e DataCredit (2.16) ---- */
+  --selo-h: 26px;
+  --selo-pad-esquerda: var(--space-2); /* 8 */
+  --selo-pad-direita: 10px;
+  --selo-texto-size: 11px;
+  --selo-texto-weight: 700;
+  --selo-tracking: 0.08em;
+  --selo-escuro-concluido: #7fe0b0; /* selo Concluído sobre a barra superior */
+  --selo-escuro-concluido-bg: #0f3d2a;
+  --credito-bg: rgba(255, 255, 255, 0.9);
+  --credito-bg-escuro: rgba(0, 0, 0, 0.72);
+
+  /* ---- ProgressBar (2.7) ---- */
+  --progresso-trilho-h: 10px;
+
+  /* ---- MetricCard (2.9) ---- */
+  --metrica-w: 220px;
+  --metrica-compacta-num-size: 26px;
+  --metrica-compacta-num-line: 30px;
+
+  /* ---- ErrorNotice (2.15) ---- */
+  --aviso-w: 400px; /* flutuante: 380 a 420 */
+  --aviso-icone-inline: 28px;
+  --aviso-codigo-size: 11px;
+}

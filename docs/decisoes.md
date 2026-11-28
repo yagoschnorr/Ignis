@@ -408,3 +408,53 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - A mensagem reapareceu quando venceram os 30 s contados do recebimento. B a recebeu às 01:10:29,8, com `receive_count` 2.
   - B renovou a visibilidade 10 s depois, como previsto, e terminou as 5 etapas 41 s depois do kill.
   - Resultado gravado por B, fila vazia, DLQ sem mudança. O teste apagou o item e o PNG que gravou.
+
+---
+
+## Fase 4B.1 — Base do front-end, arquitetura e cliente da API
+
+### D-4B1.1 Ferramentas e versões
+
+- **Decisão:** Vite 8.4.0, React 19.3.1, TypeScript 6.0.3 (`strict` + `noUncheckedIndexedAccess`), ESLint 10.16.0 com typescript-eslint 8.74.0, Prettier 3.10.1, Vitest 5.1.2 (jsdom + Testing Library) e lucide-react 1.82.0 (ícones do handoff). Todas com versão exata no `package.json` (`--save-exact`) e `package-lock.json` versionado. Node.js 22.12 ou mais novo.
+- **Por que TypeScript 6 e não 7:** o typescript-eslint 8.74 aceita TypeScript `>=4.8.4 <6.1.0`.
+- **Navegação:** por estado em `app/`, sem biblioteca de rotas. A 4B.1 só abre e recolhe painéis. As rotas do handoff entram quando houver tela de dados (ver D-4B1.4).
+- **Situação:** proposta.
+
+### D-4B1.2 Medidas que não estão nos tokens
+
+- **Problema:** a RG-4B.2 pede cores e medidas só por variáveis de `tokens.css`, mas o handoff dá várias medidas só na descrição dos componentes (seção 2), como o selo de 26 px, o painel largo de 720 px, o botão `sm` de 36 px, o crédito em branco 90% e o texto de erro #ff9b9b na barra.
+- **Decisão:**
+  - `tokens.css` fica **idêntico** ao bloco do handoff. Um teste compara os dois.
+  - As medidas da seção 2 viram variáveis em `shared/styles/componentes.css`, cada uma com a seção de origem. Quando a medida sai de uma conta com tokens, a variável é a conta (ex.: 72 = `--topbar-h` + `--space-4`).
+  - Fora desses dois arquivos, `tests/estilos.test.ts` reprova qualquer `px`, `#cor` ou `rgb()/rgba()` em `.css` e `.tsx`.
+- **Selos sobre a barra escura:** o handoff só define o Concluído escuro (#7fe0b0 sobre #0f3d2a) e o Processando escuro (ciano sobre `--brand-900`). Para os outros, a proposta usa cores que já existem: Consolidando igual ao Processando, Recebido em `--night-text` sobre `--night-800` e Falhou em #ff9b9b, a cor de erro da própria barra, sobre `--night-800`.
+- **Situação:** proposta.
+
+### D-4B1.3 Formatos e esperas do handoff × contratos
+
+- **Formatos:** a seção 5.2 do handoff traz formatos de resposta "sugeridos" (`id`, `inicio`/`fim` em ISO com hora, `focos` como lista de pares…) e pede para confirmar com o back-end. Valem os de C-6 (RG-4B.3): os tipos do front espelham C-6, e o handoff não é contrato.
+- **Esperas:** a seção 8 do handoff sugere novas tentativas de 1 s, 2 s e 4 s. O cliente segue C-8 (0,5 s, 1 s e 2 s, mais variação), igual ao cliente CLI, como pedem a RF-4B1.4 e o prompt.
+- **Situação:** proposta.
+
+### D-4B1.4 Ponto em aberto: rotas do front × caminhos da API
+
+- **Problema:** o handoff sugere rotas do front como `/relatorios/novo` e `/relatorios/:id`. Esses são os mesmos caminhos da API (C-6), e o C-6.9 manda devolver `index.html` só fora de `/relatorios`, `/mapa-publico` e `/saude`. Com essas rotas, recarregar a página em `/relatorios/<id>` traria o JSON da API, não a tela. Em desenvolvimento, o proxy do Vite faria o mesmo.
+- **Opções para a 4B.3/4B.5:**
+  - **(a)** rotas do front com outro prefixo, ex. `/pedidos/:id`;
+  - **(b)** roteamento por hash (`/#/relatorios/:id`);
+  - **(c)** a API decidir pelo cabeçalho `Accept: text/html`.
+- **Situação:** pendente para a equipe. Não afeta a 4B.1, que não tem rotas.
+
+### D-4B1.5 Ponto em aberto: campo de data com ou sem hora
+
+- **Problema:** o handoff desenha os campos com "dd/mm/aaaa hh:mm" e o atalho "2024 inteiro" como 01/01/2024 00:00 – 31/12/2024 23:59. O C-6.1 recebe só datas (`AAAA-MM-DD`, dias inteiros no horário de Belém, D-1.3).
+- **Proposta:** o `CampoData` da 4B.1 usa só a data (seletor do navegador, que devolve `AAAA-MM-DD`). Isso fica na lista de diferenças do `docs/frontend.md`.
+- **Situação:** a equipe decide na 4B.3: manter só a data ou mudar o C-6.1 para aceitar hora.
+
+### D-4B1.6 Detalhes visuais
+
+- **Símbolo da marca:** ícone `Flame` do lucide num quadrado `--brand-500`, porque o handoff descreve o símbolo (32 px) mas não traz o arquivo.
+- **Fontes:** Outfit e JetBrains Mono vêm do Google Fonts, pelo `@import` do próprio `tokens.css` do handoff. Sem internet, o navegador usa as fontes de reserva dos tokens (`system-ui`, `ui-monospace`).
+- **Trilho:** cada item tem como nome acessível o rótulo visível ("Mapa"). A dica ("Mapa público") aparece no hover e no foco.
+- **Conferência visual:** captura em 1440 × 900 do build com o painel fechado, comparada com o esqueleto das telas 1 e 3: barra, trilho, "Sobre" no pé e crédito em left 80 / bottom 16. A comparação lado a lado de cada estado fica para o pull request (CA-4B1.3).
+- **Situação:** proposta.

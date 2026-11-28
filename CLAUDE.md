@@ -51,10 +51,25 @@ Plano em `docs/PLANO.md`; o que cada fase entrega está em `docs/specs/`.
 3. Listar cada critério de aceitação (`CA-<fase>.<n>`) da spec com a **prova** (saída de teste ou de comando) ou marcado como **pendente para a equipe**, dizendo o que falta.
 4. Listar os arquivos alterados e a mensagem de commit da fase (conforme `docs/PLANO.md`, Conventional Commits, com rodapé `IA:`) para o integrante responsável, junto com os comandos Git que ele deve rodar.
 
+## Front-end (`frontend/`, Fase 4B)
+
+Detalhes em `docs/frontend.md`; spec em `docs/specs/fase-4b-frontend.md` (RG-4B.1 a RG-4B.5).
+
+- **Arquitetura feature-based:** `src/app/`, `src/features/<nome>/` (`components/`, `hooks/`, `api.ts`, `types.ts`, `index.ts`) e `src/shared/` (`api/`, `ui/`, `styles/`, `utils/`).
+- **Uma feature importa outra só pelo `index.ts`** (`@/features/<nome>`), nunca um arquivo interno. Import relativo não sai da feature.
+- **`shared/` não importa de `features/` nem de `app/`.** Feature não importa de `app/`: só `app/` liga uma feature à outra.
+- O ESLint (`no-restricted-imports`) barra essas violações e `tests/arquitetura.test.ts` prova cada regra. **Não desligue a regra** para fazer um import passar: mude o lugar do código.
+- **Estilo só por variáveis CSS:** `tokens.css` é cópia exata do handoff (não editar à mão); medidas da seção 2 do handoff ficam em `componentes.css`. Nenhum `px`, `#cor` ou `rgba()` em outro arquivo (`tests/estilos.test.ts`). CSS Modules por componente.
+- **Textos da interface exatamente como no handoff** (seção 6). Crédito "Dados: Programa Queimadas/INPE" sempre visível, sem logos.
+- **Toda chamada à API por `requisitar()` de `@/shared/api`** (10 s, 4 tentativas, espera de C-8, `Idempotency-Key` repetida). Tipos das respostas espelham C-6: mudou C-6, mudam os tipos no mesmo commit.
+- TypeScript `strict`, sem `any`. Dependências com versão exata (`npm install --save-exact`) e `package-lock.json` versionado.
+- Fim de cada subfase: `npm run typecheck`, `npm run lint`, `npm run test` e `npm run build` em `frontend/`, além de `make test`.
+
 ## Comandos úteis
 
 ```bash
 make venv                 # cria .venv com python3.12 e instala requirements-dev.txt
 make test                 # pytest
 make verificar-segredos   # procura credenciais no índice do Git
+cd frontend && npm ci && npm run dev   # front-end em http://localhost:5173 (com make api ligado)
 ```

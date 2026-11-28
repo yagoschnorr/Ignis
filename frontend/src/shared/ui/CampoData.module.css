@@ -1,0 +1,87 @@
+.campo {
+  display: flex;
+  flex-direction: column;
+  /* 6px entre rótulo e campo no handoff: a grade de 4 px mais próxima é 4 + 2 (borda forte). */
+  gap: calc(var(--space-1) + var(--border-strong) / 2);
+}
+
+.rotulo {
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+  color: var(--ink-900);
+}
+
+.caixa {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--input-h);
+  padding: 0 var(--space-3);
+  border: var(--border-hair) solid var(--line-500);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  transition: border-color var(--transicao);
+}
+
+.caixa:hover {
+  border-color: var(--ink-700);
+}
+
+/* Foco: borda 2px --brand-500 + halo 3px --brand-100 (o anel fica na caixa, não no input). */
+.caixa:focus-within {
+  border: var(--border-strong) solid var(--brand-500);
+  box-shadow: 0 0 0 var(--border-ring) var(--brand-100);
+}
+
+.caixa:has(.entrada:disabled) {
+  background: var(--surface-50);
+  border-color: var(--line-200);
+  color: var(--ink-400);
+}
+
+.comErro,
+.comErro:hover,
+.comErro:focus-within {
+  border: var(--border-strong) solid var(--status-falhou);
+}
+
+.icone {
+  flex: none;
+  width: var(--icone);
+  height: var(--icone);
+  color: var(--ink-500);
+}
+
+.entrada {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font-size: var(--type-body-size);
+}
+
+.entrada:focus-visible {
+  outline: none; /* o foco aparece na caixa inteira (.caixa:focus-within) */
+}
+
+.erro {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--status-falhou);
+}
+
+.erro svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+}
+
+.ajuda {
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+  color: var(--ink-500);
+}

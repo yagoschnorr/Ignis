@@ -1,0 +1,21 @@
+.girador {
+  display: inline-block;
+  flex: none;
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+  border: var(--border-strong) solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: girar 0.8s linear infinite;
+}
+
+.pequeno {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}

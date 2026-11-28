@@ -138,3 +138,6 @@ R3 (cliente com prazo, tentativas e chave), R4 (leitura forte no acompanhamento,
 - **Fonte da imagem de satélite**: escolher uma fonte pública cujos termos permitam uso acadêmico com atribuição e registrar em `docs/decisoes.md`.
 - **CORS do bucket** (RF-4B2.4) é acréscimo da spec ao plano: sem ele, o `fetch` dos GeoJSON por link pré-assinado é bloqueado pelo navegador. A alternativa é a API repassar o conteúdo, mais simples no CORS e mais pesada na API.
 - Zonas locais: rodando fora da AWS, só existe a zona `local`; o front mostra as zonas que vierem na resposta.
+- **Rotas do front × caminhos da API** (D-4B1.4): as rotas sugeridas no handoff (`/relatorios/...`) coincidem com os caminhos da API, e o C-6.9 só devolve `index.html` fora deles. Decidir na 4B.3 (prefixo próprio, rotas por hash ou `Accept: text/html`).
+- **Campo de data com ou sem hora** (D-4B1.5): o handoff desenha "dd/mm/aaaa hh:mm"; o C-6.1 recebe só datas. Decidir na 4B.3.
+- Medidas da seção 2 do handoff que não estão no bloco de tokens ficam em `shared/styles/componentes.css` (D-4B1.2).

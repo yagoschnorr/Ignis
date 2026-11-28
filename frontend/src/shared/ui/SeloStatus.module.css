@@ -1,0 +1,93 @@
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--selo-h);
+  padding: 0 var(--selo-pad-direita) 0 var(--selo-pad-esquerda);
+  border: var(--border-hair) solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--selo-texto-size);
+  font-weight: var(--selo-texto-weight);
+  letter-spacing: var(--selo-tracking);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.selo svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+  stroke-width: var(--icone-traco);
+}
+
+.ponto {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pulsando {
+  animation: pulsar 1.2s ease-in-out infinite;
+}
+
+@keyframes pulsar {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ---- Cores por status (tabela do handoff 2.6) ---- */
+.RECEBIDO {
+  color: var(--status-recebido);
+  background: var(--status-recebido-bg);
+}
+.PROCESSANDO {
+  color: var(--status-processando);
+  background: var(--status-processando-bg);
+}
+.CONSOLIDANDO {
+  color: var(--status-consolidando);
+  background: var(--status-consolidando-bg);
+}
+.CONCLUIDO {
+  color: var(--status-concluido);
+  background: var(--status-concluido-bg);
+}
+.FALHOU {
+  color: var(--status-falhou);
+  background: var(--status-falhou-bg);
+}
+.PAUSADO {
+  color: var(--aviso);
+  background: var(--aviso-bg);
+}
+.DADOS_FICTICIOS {
+  color: var(--aviso);
+  background: var(--aviso-bg);
+  border-color: var(--aviso);
+}
+
+/* ---- Sobre a barra superior escura (2.1) ---- */
+.escuro.CONCLUIDO {
+  color: var(--selo-escuro-concluido);
+  background: var(--selo-escuro-concluido-bg);
+}
+.escuro.PROCESSANDO,
+.escuro.CONSOLIDANDO {
+  color: var(--accent-cyan);
+  background: var(--brand-900);
+}
+.escuro.RECEBIDO {
+  color: var(--night-text);
+  background: var(--night-800);
+}
+.escuro.FALHOU {
+  color: var(--barra-erro-texto);
+  background: var(--night-800);
+}
+
+/* ---- Variante contorno ---- */
+.contorno {
+  background: transparent;
+  border-color: currentColor;
+}

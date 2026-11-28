@@ -1,0 +1,59 @@
+.barra {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: var(--z-topbar);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--topbar-h);
+  padding: 0 var(--space-4);
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+  background: var(--night-900);
+  box-shadow: var(--shadow-bar);
+  color: var(--surface-0);
+}
+
+.barra :focus-visible {
+  outline-color: var(--accent-cyan); /* foco sobre fundo escuro */
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.simbolo {
+  display: grid;
+  place-items: center;
+  width: var(--marca-simbolo);
+  height: var(--marca-simbolo);
+  border-radius: var(--radius-sm);
+  background: var(--brand-500);
+}
+
+.simbolo svg {
+  width: var(--icone);
+  height: var(--icone);
+  stroke-width: var(--icone-traco);
+}
+
+.nome {
+  font-size: var(--marca-texto-size);
+  font-weight: var(--marca-texto-weight);
+}
+
+.divisor {
+  width: var(--border-hair);
+  height: var(--space-6);
+  background: var(--night-700);
+}
+
+.contexto {
+  font-size: var(--type-body-sm-size);
+  color: var(--night-text);
+}
+
+.espaco {
+  flex: 1;
+}
