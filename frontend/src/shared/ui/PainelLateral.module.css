@@ -1,0 +1,115 @@
+.painel {
+  position: absolute;
+  top: var(--sobre-mapa-topo);
+  left: var(--sobre-mapa-esquerda);
+  bottom: var(--space-4);
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-w);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+}
+
+.largo {
+  width: var(--panel-w-largo);
+}
+
+.cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-bottom: var(--border-hair) solid var(--line-200);
+}
+
+.titulos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.titulo {
+  font-size: var(--painel-titulo-size);
+  line-height: var(--painel-titulo-line);
+  font-weight: var(--type-h2-weight);
+  outline-offset: var(--space-1);
+}
+
+.extra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.recolher {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--painel-botao);
+  height: var(--painel-botao);
+  border: var(--border-hair) solid var(--line-200);
+  border-radius: 50%;
+  background: var(--surface-0);
+  color: var(--ink-700);
+  transition: background-color var(--transicao);
+}
+
+.recolher:hover {
+  background: var(--surface-50);
+}
+
+.recolher svg {
+  width: var(--icone);
+  height: var(--icone);
+}
+
+.corpo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+
+.rodape {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  border-top: var(--border-hair) solid var(--line-200);
+}
+
+/* Recolhido: aba de 40 × 96 colada ao trilho, com o nome em texto vertical. */
+.aba {
+  position: absolute;
+  top: var(--sobre-mapa-topo);
+  left: var(--rail-w);
+  z-index: var(--z-panel);
+  display: grid;
+  place-items: center;
+  width: var(--painel-aba-w);
+  height: var(--painel-aba-h);
+  padding: 0;
+  border: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+  color: var(--ink-700);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  transition: background-color var(--transicao);
+}
+
+.aba:hover {
+  background: var(--surface-50);
+}
+
+.abaTexto {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}

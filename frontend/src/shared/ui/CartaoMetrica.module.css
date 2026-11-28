@@ -1,0 +1,72 @@
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  border: var(--border-hair) solid var(--line-200);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  color: var(--ink-900);
+}
+
+.grande {
+  width: var(--metrica-w);
+  padding: var(--space-4);
+}
+
+.compacto {
+  padding: var(--space-3);
+}
+
+.rotulo {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--type-caption-weight);
+  color: var(--ink-700);
+}
+
+.numero {
+  font-size: var(--type-num-xl-size);
+  line-height: var(--type-num-xl-line);
+  font-weight: var(--type-num-xl-weight);
+  letter-spacing: var(--type-num-xl-tracking);
+}
+
+.compacto .numero {
+  font-size: var(--metrica-compacta-num-size);
+  line-height: var(--metrica-compacta-num-line);
+}
+
+.unidade {
+  font-size: var(--type-body-sm-size);
+  font-weight: var(--type-body-weight);
+  letter-spacing: 0;
+  color: var(--ink-700);
+}
+
+.contexto {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--ink-700);
+}
+
+.indisponivel {
+  color: var(--ink-400);
+}
+
+.erro {
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  color: var(--status-falhou);
+}
+
+/* Destaque: rótulos BRANCOS (correção do handoff: --brand-200 dá 4,37:1 e reprova). */
+.destaque {
+  background: var(--brand-500);
+  border-color: var(--brand-500);
+}
+.destaque,
+.destaque .rotulo,
+.destaque .unidade,
+.destaque .contexto {
+  color: var(--surface-0);
+}

@@ -1,0 +1,133 @@
+/* tokens.css — Ignis (gerado do design system Ignis). Não edite à mão sem atualizar o design system. */
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@500&display=swap');
+
+:root {
+  /* ---- Cores: Marca ---- */
+  --brand-500: #0165b7;
+  --brand-600: #005194;
+  --brand-700: #014a86;
+  --brand-900: #00335b;
+  --brand-300: #3484c5;
+  --brand-200: #cce0f1;
+  --brand-100: #e3effa;
+  --accent-cyan: #06e2ff;
+  --accent-sky: #70bae9;
+  --accent-aqua: #0ae7bd;
+  /* ---- Cores: Neutros ---- */
+  --ink-1000: #000000;
+  --ink-900: #222222;
+  --ink-700: #595959;
+  --ink-500: #717171;
+  --ink-400: #8d8d8d;
+  --line-200: #e7e7e7;
+  --line-300: #c9ced4;
+  --line-500: #8a929c;
+  --surface-0: #ffffff;
+  --surface-50: #f6f7f9;
+  --surface-100: #eef1f4;
+  --night-1000: #0a0a0a;
+  --night-900: #161616;
+  --night-800: #2e2e2e;
+  --night-700: #3b3b3b;
+  --night-600: #232323;
+  --night-text: #9d9d9d;
+  /* ---- Cores: Mapa ---- */
+  --map-c1: #fff1a8;
+  --map-c2: #fdcf62;
+  --map-c3: #fb9f43;
+  --map-c4: #ef6a2c;
+  --map-c5: #cf2f1f;
+  --map-c6: #7f0d24;
+  --map-sem-focos: #fafaf7;
+  --map-pendente: #c3c8cf;
+  --map-limite: #7d8794;
+  --map-limite-sat: #ffffff;
+  --map-estado: #00335b;
+  --map-agua: #dce7f0;
+  --map-terra: #ecede8;
+  --foco-ponto: #06e2ff;
+  --foco-contorno: #00335b;
+  /* ---- Cores: Status do pedido ---- */
+  --status-recebido: #5b6470;
+  --status-recebido-bg: #eef0f3;
+  --status-processando: #0165b7;
+  --status-processando-bg: #e3effa;
+  --status-consolidando: #6b4fd8;
+  --status-consolidando-bg: #efebfd;
+  --status-concluido: #0f7a4b;
+  --status-concluido-bg: #e3f5ec;
+  --status-falhou: #c62828;
+  --status-falhou-bg: #fdeaea;
+  /* ---- Cores: Zonas de disponibilidade ---- */
+  --zona-a: #0165b7;
+  --zona-b: #0a9e86;
+  --zona-b-texto: #087a68;
+  /* ---- Cores: Avisos e foco ---- */
+  --aviso: #9a5b00;
+  --aviso-bg: #fff4e0;
+  --foco-teclado: #0165b7;
+  /* ---- Tipografia ---- */
+  --font-sans: Outfit, "Gilroy", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --type-display-size: 56px; --type-display-line: 60px; --type-display-weight: 700; --type-display-tracking: -0.01em;
+  --type-h1-size: 32px; --type-h1-line: 38px; --type-h1-weight: 700;
+  --type-h2-size: 24px; --type-h2-line: 30px; --type-h2-weight: 700;
+  --type-h3-size: 18px; --type-h3-line: 24px; --type-h3-weight: 600;
+  --type-eyebrow-size: 12px; --type-eyebrow-line: 16px; --type-eyebrow-weight: 700; --type-eyebrow-tracking: 0.16em;
+  --type-body-lg-size: 18px; --type-body-lg-line: 28px; --type-body-lg-weight: 300;
+  --type-body-size: 15px; --type-body-line: 22px; --type-body-weight: 400;
+  --type-body-sm-size: 13px; --type-body-sm-line: 18px; --type-body-sm-weight: 400;
+  --type-label-size: 13px; --type-label-line: 16px; --type-label-weight: 600;
+  --type-button-size: 14px; --type-button-line: 20px; --type-button-weight: 600;
+  --type-caption-size: 12px; --type-caption-line: 16px; --type-caption-weight: 500;
+  --type-num-xl-size: 40px; --type-num-xl-line: 44px; --type-num-xl-weight: 700; --type-num-xl-tracking: -0.01em;
+  --type-num-lg-size: 24px; --type-num-lg-line: 28px; --type-num-lg-weight: 600;
+  --type-num-md-size: 15px; --type-num-md-line: 22px; --type-num-md-weight: 600;
+  --type-code-size: 13px; --type-code-line: 18px; --type-code-weight: 500;
+  /* ---- Espaçamento (grade de 4px) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  /* ---- Raios ---- */
+  --radius-sm: 6px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+  /* ---- Bordas ---- */
+  --border-hair: 1px;
+  --border-strong: 2px;
+  --border-ring: 3px;
+  /* ---- Sombras ---- */
+  --shadow-sm: 0 1px 2px rgba(10, 10, 10, 0.06);
+  --shadow-md: 0 4px 16px rgba(10, 10, 10, 0.08);
+  --shadow-float: 0 12px 32px rgba(0, 51, 91, 0.18), 0 2px 6px rgba(0, 51, 91, 0.10);
+  --shadow-bar: 0 4px 14px rgba(0, 0, 0, 0.22);
+  /* ---- Camadas (z-index) ---- */
+  --z-map: 0;
+  --z-map-ui: 10;
+  --z-panel: 20;
+  --z-rail: 30;
+  --z-topbar: 40;
+  --z-popover: 50;
+  --z-toast: 60;
+  /* ---- Esqueleto ---- */
+  --topbar-h: 56px;
+  --rail-w: 64px;
+  --panel-w: 400px;
+  --control-size: 40px;
+  --input-h: 44px;
+  --button-h-lg: 48px;
+}
+
+/* Utilitários obrigatórios */
+.tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.eyebrow { font: var(--type-eyebrow-weight) var(--type-eyebrow-size)/var(--type-eyebrow-line) var(--font-sans); letter-spacing: var(--type-eyebrow-tracking); text-transform: uppercase; color: var(--brand-500); }
+:focus-visible { outline: 2px solid var(--foco-teclado); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

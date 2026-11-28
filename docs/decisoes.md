@@ -408,3 +408,311 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - A mensagem reapareceu quando venceram os 30 s contados do recebimento. B a recebeu às 01:10:29,8, com `receive_count` 2.
   - B renovou a visibilidade 10 s depois, como previsto, e terminou as 5 etapas 41 s depois do kill.
   - Resultado gravado por B, fila vazia, DLQ sem mudança. O teste apagou o item e o PNG que gravou.
+
+---
+
+## Fase 4B.1 — Base do front-end, arquitetura e cliente da API
+
+### D-4B1.1 Ferramentas e versões
+
+- **Decisão:** Vite 8.4.0, React 19.3.1, TypeScript 6.0.3 (`strict` + `noUncheckedIndexedAccess`), ESLint 10.16.0 com typescript-eslint 8.74.0, Prettier 3.10.1, Vitest 5.1.2 (jsdom + Testing Library) e lucide-react 1.82.0 (ícones do handoff). Todas com versão exata no `package.json` (`--save-exact`) e `package-lock.json` versionado. Node.js 22.12 ou mais novo.
+- **Por que TypeScript 6 e não 7:** o typescript-eslint 8.74 aceita TypeScript `>=4.8.4 <6.1.0`.
+- **Navegação:** por estado em `app/`, sem biblioteca de rotas. A 4B.1 só abre e recolhe painéis. As rotas do handoff entram quando houver tela de dados (ver D-4B1.4).
+- **Situação:** proposta.
+
+### D-4B1.2 Medidas que não estão nos tokens
+
+- **Problema:** a RG-4B.2 pede cores e medidas só por variáveis de `tokens.css`, mas o handoff dá várias medidas só na descrição dos componentes (seção 2), como o selo de 26 px, o painel largo de 720 px, o botão `sm` de 36 px, o crédito em branco 90% e o texto de erro #ff9b9b na barra.
+- **Decisão:**
+  - `tokens.css` fica **idêntico** ao bloco do handoff. Um teste compara os dois.
+  - As medidas da seção 2 viram variáveis em `shared/styles/componentes.css`, cada uma com a seção de origem. Quando a medida sai de uma conta com tokens, a variável é a conta (ex.: 72 = `--topbar-h` + `--space-4`).
+  - Fora desses dois arquivos, `tests/estilos.test.ts` reprova qualquer `px`, `#cor` ou `rgb()/rgba()` em `.css` e `.tsx`.
+- **Selos sobre a barra escura:** o handoff só define o Concluído escuro (#7fe0b0 sobre #0f3d2a) e o Processando escuro (ciano sobre `--brand-900`). Para os outros, a proposta usa cores que já existem: Consolidando igual ao Processando, Recebido em `--night-text` sobre `--night-800` e Falhou em #ff9b9b, a cor de erro da própria barra, sobre `--night-800`.
+- **Situação:** proposta.
+
+### D-4B1.3 Formatos e esperas do handoff × contratos
+
+- **Formatos:** a seção 5.2 do handoff traz formatos de resposta "sugeridos" (`id`, `inicio`/`fim` em ISO com hora, `focos` como lista de pares…) e pede para confirmar com o back-end. Valem os de C-6 (RG-4B.3): os tipos do front espelham C-6, e o handoff não é contrato.
+- **Esperas:** a seção 8 do handoff sugere novas tentativas de 1 s, 2 s e 4 s. O cliente segue C-8 (0,5 s, 1 s e 2 s, mais variação), igual ao cliente CLI, como pedem a RF-4B1.4 e o prompt.
+- **Situação:** proposta.
+
+### D-4B1.4 Ponto em aberto: rotas do front × caminhos da API
+
+- **Problema:** o handoff sugere rotas do front como `/relatorios/novo` e `/relatorios/:id`. Esses são os mesmos caminhos da API (C-6), e o C-6.9 manda devolver `index.html` só fora de `/relatorios`, `/mapa-publico` e `/saude`. Com essas rotas, recarregar a página em `/relatorios/<id>` traria o JSON da API, não a tela. Em desenvolvimento, o proxy do Vite faria o mesmo.
+- **Opções para a 4B.3/4B.5:**
+  - **(a)** rotas do front com outro prefixo, ex. `/pedidos/:id`;
+  - **(b)** roteamento por hash (`/#/relatorios/:id`);
+  - **(c)** a API decidir pelo cabeçalho `Accept: text/html`.
+- **Situação:** pendente para a equipe. Não afeta a 4B.1, que não tem rotas.
+
+### D-4B1.5 Ponto em aberto: campo de data com ou sem hora
+
+- **Problema:** o handoff desenha os campos com "dd/mm/aaaa hh:mm" e o atalho "2024 inteiro" como 01/01/2024 00:00 – 31/12/2024 23:59. O C-6.1 recebe só datas (`AAAA-MM-DD`, dias inteiros no horário de Belém, D-1.3).
+- **Proposta:** o `CampoData` da 4B.1 usa só a data (seletor do navegador, que devolve `AAAA-MM-DD`). Isso fica na lista de diferenças do `docs/frontend.md`.
+- **Situação:** a equipe decide na 4B.3: manter só a data ou mudar o C-6.1 para aceitar hora.
+
+### D-4B1.6 Detalhes visuais
+
+- **Símbolo da marca:** ícone `Flame` do lucide num quadrado `--brand-500`, porque o handoff descreve o símbolo (32 px) mas não traz o arquivo.
+- **Fontes:** Outfit e JetBrains Mono vêm do Google Fonts, pelo `@import` do próprio `tokens.css` do handoff. Sem internet, o navegador usa as fontes de reserva dos tokens (`system-ui`, `ui-monospace`).
+- **Trilho:** cada item tem como nome acessível o rótulo visível ("Mapa"). A dica ("Mapa público") aparece no hover e no foco.
+- **Conferência visual:** captura em 1440 × 900 do build com o painel fechado, comparada com o esqueleto das telas 1 e 3: barra, trilho, "Sobre" no pé e crédito em left 80 / bottom 16. A comparação lado a lado de cada estado fica para o pull request (CA-4B1.3).
+- **Situação:** proposta.
+
+---
+
+## Fase 4B.2 — Feature mapa e os dados que ela usa
+
+### D-4B2.1 Malha simplificada: tolerância de 0,005°
+
+- **Decisão:** `shapely.coverage_simplify` com tolerância de **0,005°** (cerca de 550 m, meio pixel no zoom 7, que é o enquadramento do Pará) e coordenadas com 5 casas. A malha estática `frontend/public/dados/municipios_pa.geojson` ficou com **574 KB** e 144 municípios, abaixo de 1 MB (RF-4B2.1). Fica versionada no Git, porque é dado de referência pequeno e não muda. É gerada por `make malha-web`.
+- **Por que `coverage_simplify`:** simplificar município por município abre frestas e sobreposições entre vizinhos. Essa função simplifica a malha inteira e mantém as divisas iguais dos dois lados.
+- **Tolerâncias medidas:** 0,002° → 1,3 MB (passa do limite); 0,005° → 635 KB; 0,01° → 342 KB (fica serrilhado no zoom 8).
+- **Contorno do estado:** `contorno_pa.geojson` (58 KB), a união dos municípios simplificados, para a linha de 2 px do handoff (4.3).
+- **A consolidação usa a mesma tolerância** no `municipios_contagem.geojson` (`servico_processamento/geojson.py`).
+- **Situação:** proposta.
+
+### D-4B2.2 GeoJSON do pedido comprimidos com gzip
+
+- **Decisão:** `municipios_contagem.geojson` e `focos.geojson` vão para o S3 com `ContentEncoding: gzip`, e o navegador descomprime sozinho. Com os dados reais de 2024, o `focos.geojson` cai para **695 KB** comprimido (56.068 pontos), e o de municípios para 182 KB.
+- **Regra dos focos:** cada foco recebe o município pela mesma regra da contagem (RF-2.2: borda incluída; na divisa, o menor código). A soma por município bate com `resultados`. Conferido com os dados reais de 2024: 56.068 pontos, como no relatório da Fase 1.
+- **Contratos alterados:**
+  - **C-5:** ContentEncoding dos dois arquivos; `publico/mapa_atual.json` ganha `total_focos` e `municipios_com_focos`.
+  - **C-6.5:** novo erro 404 `mapa_indisponivel`, para pedido consolidado antes da 4B.2.
+  - **C-6.7:** a resposta ganha `total_focos` e `municipios_com_focos`, que o cartão da tela 1 mostra, e os dois links GeoJSON; esses campos vêm `null` se o mapa público for anterior à 4B.2.
+- **Risco para a Fase 6:** um período de vários anos tem centenas de milhares de pontos (2020–2024 ≈ 230 mil). O download comprimido continua pequeno, mas o desenho no navegador fica mais lento. Medir na Fase 6; a camada "Pontos dos focos" pode ser desligada no menu.
+- **Situação:** proposta.
+
+### D-4B2.3 Fundos do mapa
+
+- **Decisão:**
+  - **Satélite:** Esri World Imagery, escolhido pela equipe, com a atribuição "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics…".
+  - **Fundo claro:** Esri World Light Gray Canvas, com a atribuição "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors".
+- **Mudança na implementação:** a equipe tinha escolhido o CARTO Positron, sugerido no handoff. Na conferência visual, os tiles do CARTO vieram com a marca "API KEY REQUIRED": o serviço passou a exigir chave de API. A equipe trocou pelo cinza-claro da Esri, que funciona sem chave e é o mais parecido com as telas. O OpenStreetMap padrão foi descartado: é colorido e com rótulos, e disputa com as cores do coroplético.
+- **Atribuição:** o controle de atribuição do Leaflet fica no canto inferior direito, acima da escala. O crédito "Dados: Programa Queimadas/INPE" aparece em todas as camadas (RG-4B.4).
+- **Spec atualizada:** RF-4B2.5 e o ponto em aberto da fonte de satélite.
+- **Situação:** confirmada pela equipe.
+
+### D-4B2.4 Como o front desenha o mapa
+
+- **Cores pelos tokens:** o Leaflet recebe as cores como texto. Para não repetir `#fff1a8` no código (RG-4B.2), `lerToken("--map-c1")` lê o valor do `tokens.css` carregado na página.
+- **Pontos dos focos:** `L.circleMarker` num `L.canvas()` próprio, no pane `focos` e sem clique, para o clique cair no município de baixo. O raio muda com o zoom, como no handoff 4.4.
+  - **Erro encontrado na conferência:** o clique e o hover não chegavam aos municípios, então o popup não abria.
+  - **Causa:** o elemento `<canvas>` cobre o mapa inteiro, acima do pane dos municípios, e recebe os eventos do mouse mesmo com os pontos marcados como não interativos.
+  - **Correção:** `pointer-events: none` no canvas do pane `focos` (`MapaPara.module.css`).
+- **Zoom fracionado:** `zoomSnap` de 0,25, para o Pará preencher a área livre ao enquadrar com o painel aberto ou fechado.
+- **Popup:**
+  - abre no ponto clicado, e não no centroide, que pode cair fora de um município côncavo (o handoff sugere `polylabel`, uma dependência a mais);
+  - mostra nome, código IBGE, total, classe, posição no ranking e o crédito;
+  - "Ver detalhes" só aparece quando o `app/` passa o `onVerDetalhes` (4B.4);
+  - **Erro encontrado na conferência:** num município do norte, o popup abria atrás da barra superior e ficava cortado. O Leaflet desloca o mapa para mostrar o popup inteiro, mas só considera as bordas do mapa, que ocupa a tela toda. Agora o popup recebe a área livre (`autoPanPaddingTopLeft` e `autoPanPaddingBottomRight`): abaixo da barra, à direita do trilho ou do painel, longe dos controles e da legenda, com 12 px de folga (handoff 2.13). Se o popup não cabe, o mapa desliza até caber;
+  - o gráfico mensal entra com o detalhe do município (4B.4).
+- **Esc:** o mapa trata o Esc antes do `app/` (fase de captura) e marca o evento. A ordem do handoff 7.2 fica: primeiro o popup, depois o menu de camadas, depois o painel.
+- **"Atualizado há N min":** calculado de `gerado_em`, a hora em que a API leu o mapa público. O `concluido_em` aparece no cartão como período do relatório. O mapa público é lido de novo a cada 60 s e os GeoJSON só são baixados de novo quando o pedido publicado muda.
+- **Situação:** proposta.
+
+### D-4B2.5 Conferência visual sem a AWS
+
+- **Como foi feita:** com os dados locais de 2024, gerei os dois GeoJSON pela mesma função da consolidação e respondi o `/mapa-publico` com um servidor falso na porta 8000, só para a captura, fora do repositório. A captura em 1440 × 900 confere com a tela 1: barra com selo Concluído e "Último relatório", cartão do mapa público, "Atualizado agora", controles, legenda vertical, crédito, escala e atribuição.
+- **Diferenças vistas:**
+  - com os dados reais, os pontos cobrem boa parte do sul do Pará, enquanto as telas usam poucos pontos fictícios;
+  - o fundo cinza-claro da Esri traz os nomes de países ("BRAZIL", "FRENCH GUIANA").
+- **Conferência com a stack real (2026-11-28):** depois do `make implantar` (CORS no bucket) e de um pedido de 2024 (`#df94…`), o front em `npm run dev` carregou o mapa público e os dois GeoJSON direto do S3 pelo link pré-assinado. O mapa mostra o coroplético e os pontos, e o cartão traz 56.068 focos e 141 de 144 municípios com focos. Se o CORS do bucket não funcionasse, o navegador bloquearia os GeoJSON e o mapa ficaria só com a malha estática.
+
+---
+
+## Fase 4B.3 — Novo relatório e acompanhamento
+
+### D-4B3.1 Campo de data: só a data (resolve a D-4B1.5)
+
+- **Decisão:** os campos "Data de início" e "Data de fim" são só de data (dd/mm/aaaa no seletor do navegador, `AAAA-MM-DD` no corpo do POST). O atalho "2024 inteiro" preenche 01/01/2024 – 31/12/2024. O C-6.1 não muda: dias inteiros no horário de Belém, inclusivos nas duas pontas.
+- **Mensagens:** as do handoff (seção 6). "Use o formato dd/mm/aaaa" fica sem o "hh:mm". Para datas fora dos anos carregados, o handoff não tem texto, e a mensagem é "Escolha datas entre 2003 e 2025, os anos com dados carregados." Os anos ficam numa constante da feature, igual ao padrão de `ANOS_DISPONIVEIS` (C-7).
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.2 Rotas por hash (resolve a D-4B1.4)
+
+- **Decisão:** `#/` (mapa público), `#/novo`, `#/pedidos/<id>`, `#/historico` e `#/sobre`, lidas e gravadas por `app/rotas.ts`, sem biblioteca de rotas.
+- **Por quê:** recarregar a página e colar o link de um pedido funcionam no Vite e na FastAPI (4B.5) sem regra nova. O C-6.9 não muda.
+- **Último pedido:** fica guardado em `localStorage` (`ignis.ultimoPedido`), para o item "Pedido" do trilho abrir o último pedido. Sem pedido nenhum, o item abre o Novo relatório.
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.3 Zona e total de cada município no pedido
+
+- **Decisão:** o consumidor de eventos grava no pedido o mapa `municipios`, `{ "<cod_ibge>": { "az", "total_focos" } }`, copiado do evento `municipio_concluido`, no mesmo `UpdateItem` do `ADD` do conjunto.
+  - Gravar de novo o mesmo valor não muda nada, então evento repetido continua sem efeito.
+  - O `GET /relatorios/{id}` devolve esse mapa.
+- **Para que serve:** o mapa pinta os municípios concluídos pela classe durante o pedido (handoff, tela 3), e a barra e os cartões contam os municípios de cada zona.
+- **Por que não quebra a separação dos serviços (R1):** a entrada só guarda o que recebeu no evento. Ela continua sem ler as tabelas do processamento.
+- **Contratos:** C-3 ganhou o atributo `municipios`, criado como `{}` no POST (o DynamoDB só grava `municipios.<cod>` se o mapa existir). C-6.2 também mudou.
+- **Situação:** confirmada pela equipe.
+
+### D-4B3.4 Zonas: último concluído e "sem resposta"
+
+- **Último concluído (RF-4B3.1):** `zonas.<az>` é gravado num **segundo** `UpdateItem`, com a condição `attribute_not_exists(zonas.<az>) OR zonas.<az>.em < :em`. Um evento atrasado não sobrescreve o mais novo e não trava o progresso, que já foi gravado no primeiro `UpdateItem`. Teste com moto: CA-4B3.6.
+- **Sem resposta (RF-4B3.4):** a zona fica "sem resposta" quando `servidor_agora − max(zonas[az].em, processando_em) > 15 s`, com o pedido em PROCESSANDO. Usa o relógio do servidor. Testado com 14 s (não) e 16 s (sim).
+  - **Depois do processamento** (CONSOLIDANDO, CONCLUIDO, FALHOU): a conta é contra o último município concluído no pedido inteiro. A zona que parou mais de 15 s antes das outras continua "Sem resposta".
+    - **Erro encontrado na conferência:** a regra só valia em PROCESSANDO. Quando o pedido concluía, a zona que tinha caído voltava a aparecer como "Ativa".
+    - **Depois do fim:** o cartão mostra "Sem resposta" sem o alerta das tarefas voltando para a fila.
+  - **Pedido pausado só enquanto as tarefas voltam (pedido da equipe, como na tela 4):** de 15 s a 45 s sem notícia da zona (15 s + os 30 s do visibility timeout, C-4), o pedido fica pausado:
+    - selo Pausado, barra listrada, nota "Pausado: realocando as tarefas da {zona}.";
+    - aviso flutuante e ponto vermelho no trilho;
+    - no cartão, o alerta "As tarefas dela voltam para a fila em até 30 s".
+
+    Depois de 45 s, as tarefas da zona parada já voltaram para a fila e a outra zona as assumiu. O pedido volta ao normal ("Faltam N municípios.") e só o cartão continua "Sem resposta". Regras em `zonaRealocando` e `zonasPausandoOPedido`. Testes com 16 s e 45 s (pausado) e 46 s (sem pausa, ainda sem resposta), mais o teste do painel com 20 s e 50 s.
+  - **Tela 4:** selo "Pausado", barra listrada, cartão da zona em vermelho, aviso flutuante e ponto vermelho no trilho.
+- **Diferenças do design:**
+  - "tarefas em andamento" de cada zona não aparece: viria da tabela `trabalhadores`, que a entrada não lê (C-1);
+  - "Pausado: realocando N tarefas" virou "Pausado: realocando as tarefas da us-east-1b.", porque N não é conhecido;
+  - os contornos tracejados dos municípios "processando agora" não aparecem, pelo mesmo motivo;
+  - a zona só aparece depois de concluir o primeiro município. Rodando local, as zonas são as que os trabalhadores informarem: `AZ=us-east-1a NUM_PROCESSOS=2 make trabalhador` e `AZ=us-east-1b …` simulam as duas zonas.
+- **Situação:** proposta.
+
+### D-4B3.5 Envio do pedido e Idempotency-Key
+
+- **Decisão:**
+  - **Uma chave por envio:** `crypto.randomUUID()`, repetida nas 4 tentativas automáticas do cliente.
+  - **Clique duplo:** um segundo clique enquanto o envio está em andamento é ignorado, por uma `ref`, e não pelo estado, porque o segundo clique pode chegar antes de o React redesenhar.
+  - **Nova tentativa manual:** se o envio falhou (servidor fora) e o usuário clica de novo **sem mudar o período**, a chave é a mesma. Assim, se o pedido chegou a ser criado, a API devolve o mesmo pedido (C-6.1).
+  - **Chave nova:** quando o período muda ou depois de um envio bem-sucedido.
+- **Testes:** clique duplo = 1 POST; 503, 503, 202 com a mesma chave; quatro 503 e o "tentar de novo" com a mesma chave; 422 da API no campo de fim, como a validação local (tela 8a).
+- **Situação:** proposta.
+
+### D-4B3.6 Consulta periódica
+
+- **Decisão:** `useAcompanhamento` consulta `GET /relatorios/{id}` a cada 2 s com `setTimeout` depois de cada resposta, e não com `setInterval`: uma consulta lenta não se sobrepõe à próxima.
+- **Quando para:**
+  - em CONCLUIDO e FALHOU;
+  - num 404 (pedido não existe);
+  - com a aba oculta (`visibilitychange`). Ao voltar para a aba, consulta na hora e retoma.
+- **Erro numa consulta:** a tela mantém o último pedido lido e a consulta continua.
+- **Situação:** proposta.
+
+### D-4B3.7 Conferência visual sem a AWS
+
+- **Como foi feita:** servidor falso na porta 8000, fora do repositório, com um pedido em PROCESSANDO: 72 municípios, as duas zonas e a 1b há 21 s sem concluir. A captura em 1440 × 900 confere com a tela 4: selos Processando e Pausado, barra listrada dividida por zona, cartão da 1b com "Sem resposta há 21 s", aviso flutuante, municípios concluídos pela classe e pendentes hachurados, legenda horizontal com "Não processado", ponto vermelho no trilho e "Pedido #8c21 · pausado em 72 de 144" na barra.
+- **Tela 2:** também confere.
+- **Diferença vista:** o seletor de data do Firefox mostra o próprio ícone de calendário à direita, além do ícone do design à esquerda.
+- **Conferência com a stack real (2026-11-28):** pedido `#363e` com dois trabalhadores locais (`AZ=us-east-1a` e `AZ=us-east-1b`), gravado em vídeo. O trabalhador da 1a foi parado no meio do pedido com Ctrl+C. A tela mostrou "Sem resposta há 58 s" no cartão da 1a, o selo Pausado, a barra listrada, o aviso flutuante e o ponto vermelho no trilho. A 1b terminou o pedido, e a tabela de resultados ficou com exatamente 144 itens (`query --select COUNT`).
+  - **Ctrl+C não é `kill -9`:** com o Ctrl+C, o trabalhador termina as tarefas que já tinha antes de sair, então nenhuma mensagem precisou voltar pela fila. A volta pela fila depois do `kill -9` já foi provada na Fase 4 (CA-4.7, `make teste-integracao`).
+  - **O comando de `kill -9` com o PID tirado do log não funcionou** na sessão da equipe. O guia 02 (Passo 4, "Variante: duas zonas") ganhou um comando que não depende do log: ele acha o processo pelo `AZ` gravado no ambiente dele (`/proc/<pid>/environ`).
+
+---
+
+## Fase 4B.4 — Resultado, detalhe do município e histórico
+
+### D-4B4.1 Telas e rotas
+
+- **Decisão:**
+  - `#/pedidos/<id>` mostra o **acompanhamento** enquanto o pedido roda (telas 3 e 4) e o **resultado** quando ele termina (tela 5, inclusive em FALHOU).
+  - O detalhe do município tem rota própria, `#/pedidos/<id>/municipios/<cod>` (tela 6), com o item "Mapa" ativo no trilho, como na tela. "Voltar ao ranking" e o Esc voltam ao pedido.
+  - O histórico abre qualquer pedido da lista: resultado se terminou, acompanhamento se ainda roda.
+- **Ligações feitas no `app/`:**
+  - "Ver detalhes" do popup do mapa e a linha do ranking abrem o detalhe. No mapa público, o detalhe usa o pedido publicado (`publico.pedido_id`).
+  - "Ver ranking" do cartão do mapa público abre o resultado do pedido publicado.
+- **Situação:** proposta.
+
+### D-4B4.2 Detalhe do município sem chamada nova à API
+
+- **Decisão:** a tela 6 usa o resultado do pedido (C-6.3), que já traz nome, total, `focos_por_mes` e o link do PNG de cada município. A feature `municipio` não chama a API: o `app/` passa os dados da feature `resultado`. A posição no ranking sai da mesma ordem do resultado (empate na mesma posição).
+- **Gráfico mensal:** SVG próprio, sem biblioteca. Para períodos de mais de 12 meses, as barras ficam mais finas, os números saem de cima das barras (ficam na tabela oculta) e o mês aparece como "jan/24". Teste: a soma das barras é o total do município (CA-4B4.2).
+- **Legenda do PNG:** "PNG · 900 × 900", lido da imagem. O handoff mostra "560 × 420", mas o PNG do processamento é 6 × 6 polegadas a 150 DPI.
+- **Situação:** proposta.
+
+### D-4B4.3 Downloads com nome de arquivo e links vencidos
+
+- **Nome dos arquivos:** os links de C-6.3 levam `ResponseContentDisposition`, e o navegador baixa com os nomes do handoff:
+  - `ignis-<id curto>-<início>-<fim>.csv`;
+  - `ignis-<id curto>-para.png`;
+  - `ignis-<id curto>-<cod_ibge>.png`.
+
+  Mudança só no back-end da entrada (`resultado.py`); o C-6.3 ganhou uma nota.
+- **Links vencidos (RF-4B4.1):** os links valem 15 min. Antes de "Baixar CSV", "Mapa do Pará" ou "Baixar PNG", o front confere `links_expiram_em` e, se faltar menos de 30 s, chama `GET /relatorios/{id}/resultado` de novo. Assim o usuário não recebe o 403 do S3. Uma miniatura PNG que não carrega mostra "Não foi possível gerar a miniatura." com "Tentar de novo", que também busca links novos.
+- **Situação:** proposta.
+
+### D-4B4.4 Pedido que falhou e erros de conexão
+
+- **Pedido que falhou (tela 5 em erro):**
+  - selo Falhou, aviso "O pedido falhou" e métricas em "—" com o motivo;
+  - "Tentar de novo" cria um pedido **novo** com o mesmo período e uma chave nova (`criarPedidoComChaveNova`). A chave antiga devolveria o pedido que falhou.
+- **Servidor fora (tela 8b):** quando o mapa público, o acompanhamento ou o resultado esgotam as tentativas com erro de rede, 5xx ou 429:
+  - a barra superior mostra "Sem conexão com o servidor" e "Tentar de novo";
+  - um véu cobre o mapa;
+  - a legenda passa a "Último mapa carregado".
+
+  Cada painel mostra o próprio erro com "Tentar de novo" (RF-4B4.4). O acompanhamento continua tentando sozinho a cada 2 s.
+- **Situação:** proposta.
+
+### D-4B4.5 Tabela dos 144 municípios (alternativa acessível ao mapa)
+
+- **Decisão:** no resultado, "Ver todos os 144 municípios" abre a tabela completa (handoff 7.3, RF-4B4.5):
+  - colunas Município, Código IBGE, Focos e Classe;
+  - ordenação por coluna, com `aria-sort`;
+  - busca por nome que ignora acentos ("sao felix" acha São Félix);
+  - linha clicável e Enter para abrir o detalhe.
+
+  No ranking dos 10, as setas ↑↓ andam entre as linhas.
+- **Situação:** proposta.
+
+### D-4B4.6 Conferência visual
+
+- **Como foi feita:** servidor falso, fora do repositório, com o resultado de 2024 calculado dos dados locais: 56.068 focos e 141 municípios com focos.
+- **Telas 5, 6 e 7 conferem:**
+  - **Tela 5:** métricas, ranking com as 10 linhas e Baixar CSV / Mapa do Pará;
+  - **Tela 6:** total, posição, selo da classe, gráfico mensal com o pico em setembro, miniatura do PNG e o município enquadrado no mapa com contorno duplo;
+  - **Tela 7:** faixa informativa, tabela com a linha do pedido aberto selecionada e a nota.
+- **Ajustes feitos depois da captura:** a tabela oculta do gráfico aparecia na tela (o `caption` escapava do `.sr-only`); as linhas do histórico quebravam; e o ranking tinha linhas mais altas que os ≈33 px do handoff.
+- **Conferência com a stack real (2026-11-28, pedido `#df94`):**
+  - **Downloads:** o CSV baixou como `ignis-df94-<início>-<fim>.csv` e o mapa como `ignis-df94-para.png`.
+  - **Tela 6:** gráfico, miniatura, "Enquadrar no mapa" e "Baixar PNG" funcionaram, e o "Ver detalhes" do popup abriu o município.
+  - **CA-4B4.3:** com a API desligada, apareceu "Sem conexão com o servidor"; depois de religar, o "Tentar de novo" recarregou.
+  - **CA-4B4.1:** os totais de 3 municípios na tela bateram com o CSV baixado.
+
+---
+
+## Fase 4B.5 — Build servido pela API e conferência com o design
+
+### D-4B5.1 A API serve o build do front (RF-4B5.1, C-6.9)
+
+- **Decisão:** `servico_entrada/front.py` monta, em `/`, um `StaticFiles` sobre `frontend/dist`, depois de todas as rotas da API.
+  - **Volta para o `index.html`:** qualquer caminho que não seja arquivo do build nem da API volta para o `index.html`. As rotas do front são por hash (D-4B3.2), então recarregar a página pede `/`; a volta cobre links digitados ou antigos.
+  - **Caminhos da API:** inexistentes em `/relatorios`, `/mapa-publico` e `/saude` continuam 404 em JSON (`rota_nao_encontrada`). Métodos não aceitos dão 405 `metodo_nao_permitido`.
+  - **Cache:** `index.html` com `Cache-Control: no-cache` (o navegador pega o build novo depois de uma implantação); `/assets/*` (nome com hash) com 1 ano.
+  - **GeoJSON estáticos:** saem como `application/geo+json`.
+  - **Sem o build:** `GET /` responde 404 dizendo para rodar `make front`, e a API sobe normalmente.
+- **Mesma origem, sem CORS:** a página e a API vêm do mesmo endereço.
+- **Testes:** `tests/test_front.py` (build falso numa pasta temporária): raiz, assets, GeoJSON, volta para o index, 404 da API, `../` bloqueado e sem build.
+- **Alvos:** `make front` (npm ci + build) e `make front-dev`.
+- **Conferência da equipe (2026-11-28, CA-4B5.1):** com `make front` e `make api`, a página abriu em `http://localhost:8000/` sem o Vite, o pedido rodou e recarregar (F5) na tela do pedido voltou para a mesma tela.
+- **Situação:** proposta.
+
+### D-4B5.2 Conferência com o design
+
+- **Como foi feita:** cada tela foi comparada com `docs/design/telas/` em 1440 × 900 ao longo das subfases: telas 1 e 2 (D-4B2.5, D-4B3.7), 3 e 4 (D-4B3.7) e 5, 6 e 7 (D-4B4.6), por capturas com servidor falso e com a stack real. A 8a e a 8b estão cobertas por testes e pela conferência da equipe (CA-4B4.3).
+- **Diferenças restantes:** listadas com o motivo em `docs/frontend.md` ("Diferenças conhecidas em relação ao design"), para a equipe aprovar no pull request (CA-4B5.4). Entraram:
+  - o menu de camadas não abre sozinho na tela 6: no design ele aparece aberto só para demonstrar o controle;
+  - a imagem de satélite é real, enquanto a do design era ilustrativa.
+- **Situação:** proposta; a aprovação fica para a equipe.
+
+- **Ajuste pedido pela equipe (atribuição do mapa):** com o painel aberto, a escala e a atribuição sobem 112 px (handoff 2.12) para não ficar atrás da legenda horizontal. Em telas de 1920 px ou mais (`@media (min-width: 120em)`), as duas cabem ao lado da legenda e voltam para o canto inferior direito. Em 1440 px, a referência do design, a regra do handoff continua, porque a atribuição do satélite cobriria a legenda.
+
+### D-4B5.3 Acessibilidade
+
+- **Teclado:**
+  - "Pular para o conteúdo";
+  - foco no título ao abrir cada painel;
+  - Esc em camadas: popup, depois menu, depois painel; no detalhe do município, volta ao ranking;
+  - foco no primeiro campo inválido do formulário;
+  - ↑ ↓ e Enter nas três tabelas (`teclarNaLinha`, testado no ranking).
+- **Contraste:** `tests/contraste.test.ts` calcula a razão WCAG dos 29 pares de tokens usados em texto (≥ 4,5:1) e do anel de foco (≥ 3:1), com os valores lidos do `tokens.css`. O teste achou uma falha, já corrigida: a etiqueta "1b" do cartão de zona tinha texto branco sobre `--zona-b` (3,36:1) e passou para `--zona-b-texto` (5,26:1), como o handoff 7.1 recomenda. A barra de progresso continua com `--zona-b`, porque lá não há texto.
+- **Conferência da equipe (2026-11-28, CA-4B5.3):** o fluxo inteiro foi feito só pelo teclado (novo relatório, acompanhamento, resultado, detalhe e histórico), e tudo funcionou.
+- **Situação:** proposta.
+
+### D-4B5.4 Artefato da Fase 5
+
+- **Decisão:** o `scripts/publicar_artefato.sh` ainda não existe. A instrução ficou em `docs/frontend.md` ("Implantação"):
+  - gerar o build no computador da equipe;
+  - incluir `frontend/dist/` no `app-<git_sha>.tar.gz`, no mesmo caminho relativo que a API procura;
+  - não levar `node_modules`.
+
+  As instâncias não precisam de Node (RF-4B5.4).
+- **Situação:** pendente para a Fase 5.

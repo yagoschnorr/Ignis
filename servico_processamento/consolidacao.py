@@ -4,8 +4,9 @@
 2. Menos itens que municípios na malha? Levanta ResultadosIncompletos: a
    mensagem não é apagada e volta depois de 30 s. No 5º recebimento, o
    consumidor avisa a entrada com `consolidacao_falhou` (RF-4.4).
-3. Com todos: grava resumo.json (C-6.4), resumo.csv e mapa_para.png, copia o
-   mapa para publico/ e envia `pedido_consolidado` com as chaves.
+3. Com todos: grava resumo.json (C-6.4), resumo.csv, mapa_para.png e, para o
+   mapa do front-end (4B.2), municipios_contagem.geojson e focos.geojson;
+   copia o mapa para publico/ e envia `pedido_consolidado` com as chaves.
 
 As chaves são fixas por pedido: consolidar duas vezes regrava os mesmos objetos.
 """
@@ -24,7 +25,13 @@ from matplotlib.patches import PathPatch
 from comum import logs
 from comum.dynamo import de_dynamo, para_dynamo, para_json
 from comum.tempo import instante_utc
-from servico_processamento.processamento import CREDITO, _caminho_do_poligono, _formatar_data
+from servico_processamento import geojson
+from servico_processamento.processamento import (
+    CREDITO,
+    _caminho_do_poligono,
+    _formatar_data,
+    _limites_do_periodo,
+)
 
 
 class ResultadosIncompletos(Exception):
@@ -117,6 +124,27 @@ def desenhar_mapa_para(malha, totais, data_inicio, data_fim, total, dpi):
     return saida.getvalue()
 
 
+def focos_do_pedido(ctx, tarefa):
+    """Focos do período com o código do município (só os que caem no Pará).
+
+    Mesma seleção da contagem: data_local em [início, fim + 1 dia) e a regra da
+    divisa de RF-2.2. Por isso a contagem por município deste arquivo bate com
+    os totais de `resultados`.
+    """
+    focos = ctx.dados.focos_do_periodo(tarefa["data_inicio"], tarefa["data_fim"])
+    inicio, fim_exclusivo = _limites_do_periodo(tarefa["data_inicio"], tarefa["data_fim"])
+    no_periodo = focos[(focos["data_local"] >= inicio) & (focos["data_local"] < fim_exclusivo)]
+    codigos = geojson.atribuir_municipios(no_periodo, ctx.dados.malha)
+    dentro = codigos.notna()
+    return no_periodo[dentro], codigos[dentro]
+
+
+def gravar_geojson(ctx, chave, dicionario):
+    """GeoJSON comprimido com gzip: o navegador descomprime sozinho (Content-Encoding)."""
+    ctx.s3.put_object(Bucket=ctx.cfg.bucket_processamento, Key=chave, Body=geojson.comprimido(dicionario),
+                      ContentType="application/geo+json", ContentEncoding="gzip")
+
+
 def consolidar(ctx, tarefa, enviar_evento):
     """Tarefa `consolidar`. Devolve True quando terminou (a mensagem pode ser apagada)."""
     pedido_id = tarefa["pedido_id"]
@@ -131,6 +159,8 @@ def consolidar(ctx, tarefa, enviar_evento):
         "resumo_json": f"{prefixo}/resumo.json",
         "resumo_csv": f"{prefixo}/resumo.csv",
         "mapa_para": f"{prefixo}/mapa_para.png",
+        "municipios_geojson": f"{prefixo}/municipios_contagem.geojson",   # 4B.2
+        "focos_geojson": f"{prefixo}/focos.geojson",                     # 4B.2
     }
     concluido_em = instante_utc()
     resumo = montar_resumo(tarefa, itens, concluido_em)
@@ -144,10 +174,24 @@ def consolidar(ctx, tarefa, enviar_evento):
                       ContentType="text/csv; charset=utf-8")
     ctx.s3.put_object(Bucket=bucket, Key=chaves["mapa_para"], Body=mapa, ContentType="image/png")
 
+    # GeoJSON do mapa do front-end (RF-4B2.2).
+    totais = {m["cod_ibge"]: m["total_focos"] for m in resumo["municipios"]}
+    gravar_geojson(ctx, chaves["municipios_geojson"], geojson.malha_geojson(ctx.dados.malha_simplificada(), totais))
+    focos, codigos = focos_do_pedido(ctx, tarefa)
+    if len(focos) != resumo["total_focos"]:
+        # Não deveria acontecer: a regra é a mesma da contagem. Fica no log para conferência.
+        logs.registrar("focos_geojson_diverge", nivel="warning", pedido_id=pedido_id,
+                       focos_geojson=len(focos), total_focos=resumo["total_focos"])
+    gravar_geojson(ctx, chaves["focos_geojson"], geojson.focos_geojson(focos, codigos))
+
     # Mapa público (C-5): primeiro o PNG, depois o JSON que aponta para ele.
     ctx.s3.put_object(Bucket=bucket, Key="publico/mapa_atual.png", Body=mapa, ContentType="image/png")
     publico = {"versao": 1, "pedido_id": pedido_id, "data_inicio": tarefa["data_inicio"],
-               "data_fim": tarefa["data_fim"], "concluido_em": concluido_em, "chaves": chaves}
+               "data_fim": tarefa["data_fim"], "concluido_em": concluido_em,
+               # Para o cartão da tela 1 (C-6.7), sem a API precisar abrir o resumo.
+               "total_focos": resumo["total_focos"],
+               "municipios_com_focos": resumo["municipios_com_focos"],
+               "chaves": chaves}
     ctx.s3.put_object(Bucket=bucket, Key="publico/mapa_atual.json", ContentType="application/json",
                       Body=json.dumps(publico, ensure_ascii=False).encode("utf-8"))
 

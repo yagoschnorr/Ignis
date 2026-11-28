@@ -1,0 +1,34 @@
+.grafico {
+  margin: 0;
+}
+
+.grafico svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.barra {
+  fill: var(--brand-500);
+}
+
+.barraPico {
+  fill: var(--brand-900);
+}
+
+.valor {
+  fill: var(--ink-700);
+  font-size: var(--trilho-rotulo-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.mes {
+  fill: var(--ink-500);
+  font-size: var(--legenda-rotulo-size);
+}
+
+.eixo {
+  stroke: var(--line-200);
+  stroke-width: 1;
+}

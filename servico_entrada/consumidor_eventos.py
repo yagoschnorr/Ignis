@@ -7,9 +7,14 @@ Rodar localmente:
 Só este serviço escreve na tabela `pedidos` (C-1). O processamento avisa o que
 aconteceu pela fila `eventos`, e cada evento vira um UpdateItem condicional:
 
-- municipio_concluido: ADD do código no conjunto municipios_concluidos e
-  status PROCESSANDO. Somar ao conjunto um código que já está lá não muda
-  nada: por isso evento repetido não altera o progresso.
+- municipio_concluido: ADD do código no conjunto municipios_concluidos,
+  status PROCESSANDO e, no mapa `municipios`, a zona e o total daquele
+  município (4B.3). Somar ao conjunto um código que já está lá, ou gravar de
+  novo o mesmo {az, total_focos}, não muda nada: por isso evento repetido não
+  altera o progresso. Depois, num SEGUNDO UpdateItem, guarda em zonas.<az> o
+  último município concluído naquela zona, só se o evento for mais novo que o
+  guardado (RF-4B3.1): um evento atrasado não apaga o mais recente nem trava o
+  progresso, porque o progresso já foi gravado no primeiro UpdateItem.
   Com os 144 códigos: envia a tarefa `consolidar` e SÓ DEPOIS marca
   consolidacao_enviada e CONSOLIDANDO. Se o processo cair entre os dois, o
   evento volta e a tarefa é enviada de novo, o que é seguro (consolidação
@@ -37,8 +42,15 @@ from servico_entrada.publicacao import TOTAL_MUNICIPIOS
 TIPOS = ("municipio_concluido", "pedido_consolidado", "municipio_falhou", "consolidacao_falhou")
 
 
-def _atualizar(dynamodb, cfg, pedido_id, expressao, condicao, valores, retorno="NONE"):
-    """UpdateItem condicional no pedido. Devolve o item novo, ou None se a condição falhou."""
+def _atualizar(dynamodb, cfg, pedido_id, expressao, condicao, valores, retorno="NONE", nomes=None):
+    """UpdateItem condicional no pedido. Devolve o item novo, ou None se a condição falhou.
+
+    `nomes`: apelidos extras (ex.: {"#cod": "1500107"}), porque código IBGE e
+    nome de zona não podem aparecer direto num caminho do DynamoDB.
+    """
+    apelidos = dict(nomes or {})
+    if "#st" in expressao or "#st" in condicao:
+        apelidos["#st"] = "status"   # "status" é palavra reservada do DynamoDB
     try:
         resposta = dynamodb.update_item(
             TableName=cfg.tabela_pedidos,
@@ -47,7 +59,7 @@ def _atualizar(dynamodb, cfg, pedido_id, expressao, condicao, valores, retorno="
             # attribute_exists: o UpdateItem criaria um item novo para um pedido
             # que não existe. Com esta condição, evento de pedido desconhecido não grava nada.
             ConditionExpression=f"attribute_exists(pedido_id) AND ({condicao})",
-            ExpressionAttributeNames={"#st": "status"},
+            ExpressionAttributeNames=apelidos,
             ExpressionAttributeValues=para_dynamo(valores),
             ReturnValues=retorno,
         )
@@ -64,14 +76,18 @@ def municipio_concluido(dynamodb, sqs, cfg, evento):
         dynamodb, cfg, pedido_id,
         "ADD municipios_concluidos :cod "
         "SET #st = :processando, processando_em = if_not_exists(processando_em, :agora), "
-        "atualizado_em = :agora",
+        "atualizado_em = :agora, municipios.#cod = :municipio",
         "#st IN (:recebido, :processando)",
         {":cod": {evento["cod_ibge"]}, ":processando": "PROCESSANDO", ":recebido": "RECEBIDO",
-         ":agora": agora},
+         ":agora": agora,
+         ":municipio": {"az": evento["az"], "total_focos": evento["total_focos"]}},
         retorno="ALL_NEW",
+        nomes={"#cod": evento["cod_ibge"]},
     )
     if novo is None:
         return "ignorado"   # pedido já em CONSOLIDANDO, CONCLUIDO ou FALHOU
+
+    atualizar_zona(dynamodb, cfg, evento)
 
     concluidos = len(novo.get("municipios_concluidos", set()))
     if concluidos < TOTAL_MUNICIPIOS or novo.get("consolidacao_enviada"):
@@ -91,6 +107,25 @@ def municipio_concluido(dynamodb, sqs, cfg, evento):
          ":agora": instante_utc()},
     )
     return "consolidar enviada" if marcado is not None else "consolidar reenviada"
+
+
+def atualizar_zona(dynamodb, cfg, evento):
+    """zonas.<az> = último município concluído na zona, só se este evento for o mais novo.
+
+    UpdateItem separado do ADD (RF-4B3.1): se a condição falha (evento mais
+    velho que o guardado), só a informação da zona deixa de mudar. Os instantes
+    estão em ISO 8601 UTC com o mesmo formato, então comparar texto é comparar tempo.
+    """
+    zona = {"instancia_id": evento["instancia_id"], "cod_ibge": evento["cod_ibge"],
+            "nome": evento["nome"], "em": evento["concluido_em"]}
+    gravado = _atualizar(
+        dynamodb, cfg, evento["pedido_id"],
+        "SET zonas.#az = :zona",
+        "attribute_not_exists(zonas.#az) OR zonas.#az.em < :em",
+        {":zona": zona, ":em": evento["concluido_em"]},
+        nomes={"#az": evento["az"]},
+    )
+    return gravado is not None
 
 
 def pedido_consolidado(dynamodb, sqs, cfg, evento):

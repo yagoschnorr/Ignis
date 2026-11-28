@@ -5,6 +5,7 @@ quadrados, para o teste não depender dos dados reais nem da AWS.
 """
 
 import csv
+import gzip
 import io
 import json
 import queue
@@ -21,7 +22,7 @@ from shapely.geometry import box
 from comum import aws, config
 from comum.dynamo import de_dynamo, para_dynamo
 from servico_entrada import consumidor_eventos
-from servico_processamento import consolidacao, consumidor, dados_s3, heartbeat
+from servico_processamento import consolidacao, consumidor, dados_s3, geojson, heartbeat
 
 REGIAO = "us-east-1"
 BUCKET = "queimadas-processamento-teste"
@@ -404,10 +405,74 @@ def test_consolidacao_com_144_grava_resumo_csv_mapa_e_publico(nuvem, ctx):
     publico = json.loads(ler("publico/mapa_atual.json"))
     assert publico["pedido_id"] == PEDIDO and publico["chaves"]["resumo_json"].endswith("resumo.json")
 
+    assert publico["total_focos"] == esperado and publico["municipios_com_focos"] == resumo["municipios_com_focos"]
+
     [evento] = eventos_publicados(nuvem)
     assert evento["tipo"] == "pedido_consolidado"
     assert evento["total_focos"] == esperado
-    assert set(evento["chaves"]) == {"resumo_json", "resumo_csv", "mapa_para"}
+    assert set(evento["chaves"]) == {"resumo_json", "resumo_csv", "mapa_para",
+                                     "municipios_geojson", "focos_geojson"}
+
+
+def ler_geojson(nuvem, chave):
+    """Lê um GeoJSON gravado com gzip, conferindo os cabeçalhos que o navegador usa."""
+    objeto = nuvem["s3"].get_object(Bucket=BUCKET, Key=chave)
+    assert objeto["ContentType"] == "application/geo+json"
+    assert objeto["ContentEncoding"] == "gzip"
+    return json.loads(gzip.decompress(objeto["Body"].read()))
+
+
+def test_consolidacao_grava_os_geojson_do_mapa(nuvem, ctx):
+    """RF-4B2.2: municipios_contagem.geojson e focos.geojson em chaves fixas."""
+    gravar_resultados(nuvem, 144)
+    assert consumidor.tratar_mensagem(ctx, enviar_e_receber(nuvem, tarefa_consolidar())) is True
+
+    municipios = ler_geojson(nuvem, f"resultados/{PEDIDO}/municipios_contagem.geojson")
+    assert len(municipios["features"]) == 144
+    primeiro = municipios["features"][0]["properties"]
+    assert set(primeiro) == {"cod_ibge", "nome", "total_focos"}
+    totais = {f["properties"]["cod_ibge"]: f["properties"]["total_focos"] for f in municipios["features"]}
+    assert totais == {cod: indice % 7 for indice, cod in enumerate(CODIGOS)}
+
+    focos = ler_geojson(nuvem, f"resultados/{PEDIDO}/focos.geojson")
+    # 3 focos em 1500000 (um deles vem do arquivo de 2025, D-4.3) e 1 em 1500001.
+    por_municipio = {}
+    for feicao in focos["features"]:
+        cod = feicao["properties"]["cod_ibge"]
+        por_municipio[cod] = por_municipio.get(cod, 0) + 1
+    assert por_municipio == {"1500000": 3, "1500001": 1}
+    exemplo = focos["features"][0]
+    assert exemplo["geometry"]["type"] == "Point"
+    assert len(str(exemplo["geometry"]["coordinates"][0]).split(".")[1]) <= 4   # 4 casas (C-5)
+    assert set(exemplo["properties"]) == {"data_local", "cod_ibge"}
+
+
+def test_focos_do_pedido_batem_com_a_contagem_por_municipio(ctx):
+    """O focos.geojson usa a mesma regra da contagem: totais iguais aos de processar_municipio."""
+    focos, codigos = consolidacao.focos_do_pedido(ctx, tarefa_consolidar())
+    for cod in ("1500000", "1500001", "1500002"):
+        esperado = consumidor.processar_municipio(cod, "2024-01-01", "2024-12-31",
+                                                  ctx.dados.focos_do_periodo("2024-01-01", "2024-12-31"),
+                                                  ctx.dados.malha, dpi=20)["total_focos"]
+        assert int((codigos == cod).sum()) == esperado
+
+
+def test_atribuir_municipios_na_divisa_fica_com_o_menor_codigo():
+    """RF-2.2 no GeoJSON: ponto na divisa entre 1500000 e 1500001 vai para 1500000; fora do Pará, NaN."""
+    malha = malha_sintetica()
+    focos = pd.DataFrame({"lon": [-54.9, -54.85, -60.0], "lat": [-4.95, -4.95, -4.95]})
+    codigos = geojson.atribuir_municipios(focos, malha)
+    assert codigos.iloc[0] == "1500000"        # na divisa (lon -54,9)
+    assert codigos.iloc[1] == "1500001"
+    assert pd.isna(codigos.iloc[2])
+
+
+def test_malha_simplificada_tem_144_municipios_validos_e_menos_pontos():
+    malha = malha_sintetica()
+    simplificada = geojson.simplificar_malha(malha, tolerancia=0.01)
+    assert len(simplificada) == 144 and simplificada.geometry.is_valid.all()
+    dicionario = geojson.malha_geojson(simplificada)
+    assert [f["properties"]["cod_ibge"] for f in dicionario["features"]] == sorted(CODIGOS)
 
 
 def test_consolidar_duas_vezes_regrava_os_mesmos_objetos(nuvem, ctx):
@@ -416,7 +481,8 @@ def test_consolidar_duas_vezes_regrava_os_mesmos_objetos(nuvem, ctx):
         assert consumidor.tratar_mensagem(ctx, enviar_e_receber(nuvem, tarefa_consolidar())) is True
     chaves = [o["Key"] for o in nuvem["s3"].list_objects_v2(Bucket=BUCKET, Prefix="resultados/")["Contents"]]
     assert sorted(chaves) == sorted(f"resultados/{PEDIDO}/{nome}"
-                                    for nome in ("resumo.json", "resumo.csv", "mapa_para.png"))
+                                    for nome in ("resumo.json", "resumo.csv", "mapa_para.png",
+                                                 "municipios_contagem.geojson", "focos.geojson"))
 
 
 # ------------------------------------------------------------ heartbeat

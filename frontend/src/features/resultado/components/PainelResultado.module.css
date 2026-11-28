@@ -1,0 +1,52 @@
+.id {
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  color: var(--ink-500);
+}
+
+.linha {
+  font-size: var(--type-body-size);
+  color: var(--ink-700);
+}
+
+/* 3 cartões compactos em grade de 3 colunas iguais, gap 8 (handoff 2.9). */
+.metricas {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.tituloSecao {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.tituloSecao h3 {
+  font-size: var(--type-body-size);
+  font-weight: var(--type-h1-weight);
+}
+
+.tituloSecao span {
+  font-size: var(--type-caption-size);
+  color: var(--ink-500);
+}
+
+/* Baixar CSV e Mapa do Pará lado a lado (flex: 1). */
+.rodape {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+}
+
+.rodape > button {
+  flex: 1;
+}

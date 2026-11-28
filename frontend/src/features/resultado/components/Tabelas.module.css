@@ -1,0 +1,129 @@
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-body-sm-size);
+}
+
+.tabela th {
+  padding: var(--space-2);
+  border-bottom: var(--border-hair) solid var(--line-200);
+  color: var(--ink-500);
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--selo-tracking);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+/* Células com padding 6 8 e fonte 13: linhas de ≈ 33 px, 10 cabem no painel (handoff 2.10). */
+.tabela td {
+  padding: calc(var(--space-1) + var(--border-strong)) var(--space-2);
+  border-bottom: var(--border-hair) solid var(--line-200);
+  line-height: var(--type-body-sm-line);
+}
+
+.posicao {
+  width: var(--space-6);
+  color: var(--ink-500);
+}
+
+.numero {
+  font-weight: var(--type-label-weight);
+  text-align: right !important;
+}
+
+.nome {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--type-caption-weight);
+}
+
+.amostra {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--border-strong);
+}
+
+/* Barra proporcional ao 1º colocado (60 × 6, handoff 2.10). */
+.colunaBarra {
+  width: var(--legenda-rampa-w);
+}
+
+.barra {
+  display: block;
+  height: calc(var(--space-2) - var(--border-strong));
+  border-radius: var(--radius-pill);
+  background: var(--brand-500);
+}
+
+.clicavel {
+  cursor: pointer;
+  transition: background-color var(--transicao);
+}
+
+.clicavel:hover {
+  background: var(--surface-50);
+}
+
+.clicavel:focus-visible {
+  outline-offset: calc(-1 * var(--border-strong));
+}
+
+.selecionada,
+.selecionada:hover {
+  background: var(--brand-100);
+  box-shadow: inset var(--border-ring) 0 0 var(--brand-500);
+}
+
+/* ---- Todos os 144 municípios ---- */
+.todos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.busca {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.rotuloBusca {
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+}
+
+.busca input {
+  height: var(--input-h);
+  padding: 0 var(--space-3);
+  border: var(--border-hair) solid var(--line-500);
+  border-radius: var(--radius-md);
+}
+
+.busca input:focus-visible {
+  outline: none;
+  border: var(--border-strong) solid var(--brand-500);
+  box-shadow: 0 0 0 var(--border-ring) var(--brand-100);
+}
+
+.ordenar {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.codigo {
+  font-family: var(--font-mono);
+  color: var(--ink-500);
+}
+
+.classe {
+  color: var(--ink-700);
+  white-space: nowrap;
+}

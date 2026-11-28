@@ -1,0 +1,77 @@
+/*
+ * Estilos globais do Ignis. Importado uma vez em main.tsx, depois de tokens.css
+ * e componentes.css. Só var(--...): nenhuma cor ou medida literal (RG-4B.2).
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#raiz {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  color: var(--ink-900);
+  background: var(--map-terra);
+  /* O design é desktop (1440 × 900): a página não rola; quem rola é o painel. */
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Texto só para leitor de tela (acessibilidade, seção 7 do handoff). */
+.sr-only {
+  position: absolute;
+  width: var(--border-hair);
+  height: var(--border-hair);
+  margin: calc(-1 * var(--border-hair));
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* "Pular para o conteúdo": primeiro elemento da página, visível só com foco (7.2). */
+.pular-para-conteudo {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: var(--z-toast);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--surface-0);
+  color: var(--brand-500);
+  font-weight: var(--type-button-weight);
+  transform: translateY(calc(-1 * var(--button-h-lg) - var(--space-4)));
+}
+
+.pular-para-conteudo:focus-visible {
+  transform: none;
+}

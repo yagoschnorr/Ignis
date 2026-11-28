@@ -6,7 +6,8 @@ Rodar localmente contra a stack de dados real (Fase 3):
     (ou: make api)
 
 Endpoints: POST /relatorios, GET /relatorios/{id}, GET /relatorios/{id}/resultado,
-GET /relatorios, GET /mapa-publico e GET /saude. Os eventos do processamento são
+GET /relatorios/{id}/mapa, GET /relatorios, GET /mapa-publico e GET /saude, e o
+build do front-end em / (servico_entrada/front.py, C-6.9). Os eventos do processamento são
 tratados por outro processo, servico_entrada/consumidor_eventos.py (Fase 4).
 
 Ao iniciar, a API carrega a configuração e lê do S3 a lista dos 144
@@ -25,7 +26,7 @@ from fastapi import Body, FastAPI, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from comum import aws, config, logs
-from servico_entrada import mapa_publico, pedidos, publicacao, resultado
+from servico_entrada import front, mapa_publico, pedidos, publicacao, resultado
 from servico_entrada.erros import ErroDaApi, registrar_tratadores
 
 
@@ -119,6 +120,13 @@ def obter_resultado(request: Request, pedido_id: str):
     return resultado.obter(aws.cliente("dynamodb"), aws.cliente("s3"), request.app.state.cfg, pedido_id)
 
 
+@app.get("/relatorios/{pedido_id}/mapa")
+def obter_mapa(request: Request, pedido_id: str):
+    """C-6.5: links pré-assinados (15 min) dos GeoJSON do pedido, para o mapa do front-end."""
+    request.state.pedido_id = pedido_id
+    return resultado.obter_mapa(aws.cliente("dynamodb"), aws.cliente("s3"), request.app.state.cfg, pedido_id)
+
+
 @app.get("/mapa-publico")
 def obter_mapa_publico(request: Request):
     """C-6.7: último mapa do Pará concluído, com cache de 60 s na memória."""
@@ -142,3 +150,8 @@ def saude(request: Request):
     """
     cfg = request.app.state.cfg
     return {"status": "ok", "instancia_id": cfg.instancia_id, "az": cfg.az}
+
+
+# Por último: o front-end (frontend/dist) em "/", depois de todas as rotas da API
+# (C-6.9). A ordem importa: o que não for API cai aqui.
+front.montar_front(app)

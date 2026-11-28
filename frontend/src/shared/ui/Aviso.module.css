@@ -1,0 +1,79 @@
+.aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+}
+
+.flutuante {
+  width: var(--aviso-w);
+  z-index: var(--z-toast);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-float);
+}
+
+.inline {
+  background: var(--status-falhou-bg);
+}
+
+.icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: 50%;
+  background: var(--status-falhou-bg);
+  color: var(--status-falhou);
+}
+
+.icone svg {
+  width: var(--icone);
+  height: var(--icone);
+}
+
+.inline .icone {
+  width: var(--aviso-icone-inline);
+  height: var(--aviso-icone-inline);
+  background: transparent;
+}
+
+.conteudo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.titulo {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-h1-weight);
+}
+
+.inline .titulo {
+  color: var(--status-falhou);
+}
+
+.texto {
+  font-size: var(--type-body-sm-size);
+  line-height: var(--type-body-sm-line);
+  color: var(--ink-700);
+}
+
+.acoes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.codigo {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--aviso-codigo-size);
+  color: var(--ink-500);
+}

@@ -144,6 +144,7 @@ def visao_do_pedido(pedido, total_municipios):
         "progresso": {"concluidos": len(concluidos), "total": total_municipios},
         "municipios_concluidos": concluidos,
         "zonas": para_json(pedido.get("zonas", {})),
+        "municipios": para_json(pedido.get("municipios", {})),
         "erro": para_json(pedido.get("erro")),
         "servidor_agora": instante_utc(),
         "leitura": "forte",
@@ -197,6 +198,9 @@ def criar_ou_obter(dynamodb, sqs, cfg, codigos, chave, periodo, agora=None, dorm
         "atualizado_em": instante_utc(agora),
         "tarefas_publicadas": False,
         "zonas": {},
+        # cod_ibge -> {az, total_focos}, preenchido pelos eventos (4B.3, C-3).
+        # Começa vazio: o DynamoDB só grava municipios.<cod> se o mapa já existir.
+        "municipios": {},
     }
 
     try:

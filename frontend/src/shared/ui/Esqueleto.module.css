@@ -1,0 +1,27 @@
+.esqueleto {
+  display: block;
+  background: linear-gradient(90deg, var(--surface-50), var(--line-200), var(--surface-50));
+  background-size: 200% 100%;
+  animation: brilho var(--esqueleto-duracao) ease-in-out infinite;
+}
+
+.retangulo {
+  border-radius: var(--radius-sm);
+}
+
+.pilula {
+  border-radius: var(--radius-pill);
+}
+
+.escuro {
+  background: var(--night-800);
+}
+
+@keyframes brilho {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}

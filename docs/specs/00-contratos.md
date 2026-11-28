@@ -56,7 +56,8 @@ Todas sob demanda (`PAY_PER_REQUEST`), criadas em `infra/cloudformation/dados.ya
 | `tarefas_publicadas` | BOOL | Depois do envio das 144 tarefas | Usado para reenviar tarefas de um pedido cuja publicação foi interrompida |
 | `processando_em` | S | 1º evento | |
 | `municipios_concluidos` | SS | Cada `municipio_concluido` | `ADD` de conjunto: repetir o código não muda nada |
-| `zonas` | M | Criação (`{}`) e cada evento (a partir da 4B.3) | `{ "<az>": { "instancia_id", "cod_ibge", "nome", "em" } }` com o último município concluído na zona |
+| `zonas` | M | Criação (`{}`) e cada evento (a partir da 4B.3) | `{ "<az>": { "instancia_id", "cod_ibge", "nome", "em" } }` com o último município concluído na zona. Gravado num `UpdateItem` separado do `ADD`, com a condição `attribute_not_exists(zonas.<az>) OR zonas.<az>.em < :em` (evento atrasado não sobrescreve o mais novo) |
+| `municipios` | M | Criação (`{}`) e cada `municipio_concluido` (4B.3) | `{ "<cod_ibge>": { "az", "total_focos" } }`, copiado do evento. Gravar de novo o mesmo valor não muda nada. Serve para o mapa pintar o município pela classe e contar por zona durante o pedido (D-4B3.3) |
 | `consolidacao_enviada` | BOOL | Depois de enviar a tarefa `consolidar` | Escrito com `attribute_not_exists(consolidacao_enviada)` |
 | `chaves_resultado` | M | `pedido_consolidado` | Chaves do S3 recebidas no evento (C-5) |
 | `total_focos` | N | `pedido_consolidado` | |
@@ -152,10 +153,10 @@ Bucket de processamento (nome com o `AccountId`, saída da stack de dados):
 | `resultados/<pedido_id>/resumo.json` | Consolidação | C-6.4 |
 | `resultados/<pedido_id>/resumo.csv` | Consolidação | `cod_ibge,nome,total_focos`, UTF-8, separador vírgula, ordenado por `total_focos` decrescente |
 | `resultados/<pedido_id>/mapa_para.png` | Consolidação | Coroplético do Pará |
-| `resultados/<pedido_id>/municipios_contagem.geojson` | Consolidação (4B.2) | Geometria simplificada + `cod_ibge`, `nome`, `total_focos` |
-| `resultados/<pedido_id>/focos.geojson` | Consolidação (4B.2) | Pontos com `data_local` e `cod_ibge`; coordenadas com 4 casas decimais |
+| `resultados/<pedido_id>/municipios_contagem.geojson` | Consolidação (4B.2) | Geometria simplificada (tolerância 0,005°, D-4B2.1) + `cod_ibge`, `nome`, `total_focos`. `ContentType: application/geo+json`, `ContentEncoding: gzip` |
+| `resultados/<pedido_id>/focos.geojson` | Consolidação (4B.2) | Pontos com `data_local` (`AAAA-MM-DDThh:mm:ss`, Belém) e `cod_ibge` (mesma regra da contagem, RF-2.2); coordenadas com 4 casas decimais. `ContentType: application/geo+json`, `ContentEncoding: gzip` |
 | `publico/mapa_atual.png` | Consolidação | Cópia do último `mapa_para.png` |
-| `publico/mapa_atual.json` | Consolidação | `{ versao, pedido_id, data_inicio, data_fim, concluido_em, chaves }` |
+| `publico/mapa_atual.json` | Consolidação | `{ versao, pedido_id, data_inicio, data_fim, concluido_em, total_focos, municipios_com_focos, chaves }` (`total_focos` e `municipios_com_focos` a partir da 4B.2) |
 
 As chaves são fixas por pedido e município: regravar o mesmo objeto é seguro. Bucket de artefatos: `app-<git_sha>.tar.gz`.
 
@@ -210,6 +211,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
   "criado_em": "…", "processando_em": "…", "concluido_em": null, "duracao_s": null,
   "progresso": { "concluidos": 57, "total": 144 },
   "municipios_concluidos": ["1500107", "…"],
+  "municipios": { "1500107": { "az": "us-east-1a", "total_focos": 12 } },
   "zonas": { "us-east-1a": { "instancia_id": "…", "cod_ibge": "…", "nome": "…", "em": "…" } },
   "erro": null,
   "servidor_agora": "…",
@@ -217,7 +219,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
 }
 ```
 
-`municipios_concluidos` e `zonas` aparecem a partir da 4B.3. `servidor_agora` existe para o front-end calcular "há quanto tempo" sem depender do relógio do navegador. `duracao_s` = `concluido_em − criado_em`.
+`municipios_concluidos` e `zonas` aparecem a partir da 4B.3; `municipios` (zona e total de cada município concluído, D-4B3.3) também. Uma zona só aparece em `zonas` depois de concluir o primeiro município. `servidor_agora` existe para o front-end calcular "há quanto tempo" sem depender do relógio do navegador. `duracao_s` = `concluido_em − criado_em`.
 
 ### C-6.3 `GET /relatorios/{id}/resultado`
 
@@ -234,7 +236,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
 }
 ```
 
-`municipios` em ordem decrescente de `total_focos`. Links pré-assinados de 900 s.
+`municipios` em ordem decrescente de `total_focos`. Links pré-assinados de 900 s. Os links de download levam `response-content-disposition` (4B.4), e o navegador baixa com os nomes do handoff: `ignis-<id curto>-<início>-<fim>.csv`, `ignis-<id curto>-para.png`, `ignis-<id curto>-resumo.json` e `ignis-<id curto>-<cod_ibge>.png`.
 
 ### C-6.4 `resumo.json` (gravado pela consolidação)
 
@@ -255,7 +257,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
   "links_expiram_em": "…" }
 ```
 
-409 `pedido_nao_concluido` se não estiver `CONCLUIDO`.
+409 `pedido_nao_concluido` se não estiver `CONCLUIDO`. 404 `mapa_indisponivel` se o pedido foi consolidado antes da 4B.2 (sem as chaves `municipios_geojson` e `focos_geojson` em `chaves_resultado`). A API só usa as chaves recebidas no evento `pedido_consolidado`. Links de 900 s.
 
 ### C-6.6 `GET /relatorios`
 
@@ -272,11 +274,12 @@ Lê `publico/mapa_atual.json` e guarda a resposta em memória por 60 s. 404 `sem
 
 ```json
 { "pedido_id": "…", "data_inicio": "…", "data_fim": "…", "concluido_em": "…",
+  "total_focos": 56068, "municipios_com_focos": 139,
   "mapa_png_url": "https://…", "municipios_geojson_url": "https://…", "focos_geojson_url": "https://…",
   "gerado_em": "…", "max_idade_s": 60 }
 ```
 
-Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON entram na 4B.2. `gerado_em` é quando a API leu o arquivo, para o front-end mostrar "atualizado há X min". Os links do cache são gerados com validade de 900 s, então nunca expiram dentro dos 60 s do cache.
+Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON, `total_focos` e `municipios_com_focos` (cartão da tela 1) entram na 4B.2. Se o mapa público foi gravado antes da 4B.2, esses campos vêm `null`. `gerado_em` é quando a API leu o arquivo, para o front-end mostrar "atualizado há X min". Os links do cache são gerados com validade de 900 s, então nunca expiram dentro dos 60 s do cache.
 
 ### C-6.8 `GET /saude`
 
@@ -284,7 +287,7 @@ Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON entram na 4B
 
 ### C-6.9 `GET /`
 
-Serve `frontend/dist` (4B.5). Rotas desconhecidas fora de `/relatorios`, `/mapa-publico` e `/saude` devolvem `index.html`.
+Serve `frontend/dist` (4B.5, `servico_entrada/front.py`). Rotas desconhecidas fora de `/relatorios`, `/mapa-publico` e `/saude` devolvem `index.html`; dentro desses prefixos, um caminho inexistente continua 404 `rota_nao_encontrada` em JSON. O front usa rotas por hash (`#/pedidos/<id>`, D-4B3.2), então recarregar a página sempre pede `/`. Cabeçalhos: `index.html` com `Cache-Control: no-cache`; `/assets/*` (nome com hash) com cache de 1 ano. Sem o build, `GET /` responde 404 explicando que falta `make front`.
 
 ## C-7. Variáveis de ambiente
 

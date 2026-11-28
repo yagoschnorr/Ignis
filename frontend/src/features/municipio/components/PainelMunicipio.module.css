@@ -1,0 +1,131 @@
+.codigo {
+  font-family: var(--font-mono);
+  font-size: var(--type-code-size);
+  color: var(--ink-500);
+}
+
+.voltar {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-500);
+  font-size: var(--type-body-size);
+  font-weight: var(--type-button-weight);
+}
+
+.voltar svg {
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+}
+
+.voltar:hover {
+  text-decoration: underline;
+}
+
+.total {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.numero {
+  font-size: var(--type-num-xl-size);
+  line-height: var(--type-num-xl-line);
+  font-weight: var(--type-num-xl-weight);
+  letter-spacing: var(--type-num-xl-tracking);
+}
+
+.contexto {
+  font-size: var(--type-body-size);
+  color: var(--ink-700);
+}
+
+/* Selo da classe na cor do coroplético (texto branco nas classes 5 e 6). */
+.seloClasse {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  color: var(--ink-900);
+  font-size: var(--selo-texto-size);
+  font-weight: var(--selo-texto-weight);
+  letter-spacing: var(--selo-tracking);
+  text-transform: uppercase;
+}
+
+.textoClaro {
+  color: var(--surface-0);
+}
+
+.secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.tituloSecao {
+  font-size: var(--type-body-size);
+  font-weight: var(--type-h1-weight);
+}
+
+.vazio {
+  padding: var(--space-6) 0;
+  color: var(--ink-500);
+  text-align: center;
+}
+
+.cabecalhoPng {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.legendaPng {
+  font-size: var(--type-caption-size);
+  color: var(--ink-500);
+}
+
+/* Miniatura: 190 de altura, contain, borda --line-200, raio 12 (handoff, tela 6). */
+.moldura {
+  position: relative;
+  height: calc(var(--space-12) * 4 - var(--space-2) / 4);
+  border: var(--border-hair) solid var(--line-200);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.moldura > span {
+  position: absolute;
+  inset: 0;
+}
+
+.png {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.falhaPng {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: calc(var(--space-12) * 4 - var(--space-2) / 4);
+  border-radius: var(--radius-md);
+  background: var(--surface-100);
+  color: var(--ink-700);
+  font-size: var(--type-body-sm-size);
+}
+
+.rodape {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: var(--space-2);
+}

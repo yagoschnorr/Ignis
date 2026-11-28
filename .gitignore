@@ -6,6 +6,8 @@ __pycache__/
 
 # Dados baixados e gerados (vão para o S3, não para o Git)
 dados/
+# Exceção: malha simplificada do front-end (< 1 MB, dado de referência estático, RF-4B2.1)
+!frontend/public/dados/
 
 # Credenciais e configuração local: NUNCA versionar
 *.pem

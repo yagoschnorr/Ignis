@@ -35,6 +35,17 @@ Resources:
       OwnershipControls:
         Rules:
           - ObjectOwnership: BucketOwnerEnforced
+      # CORS de leitura (RF-4B2.4): o navegador baixa os GeoJSON do mapa direto
+      # do S3 pelo link pre-assinado, que e outra origem. So GET e HEAD, sem
+      # credenciais: o acesso continua exigindo a assinatura do link, e o
+      # bloqueio de acesso publico continua ligado.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, HEAD]
+            AllowedOrigins: ["*"]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [Content-Length, Content-Type, ETag]
+            MaxAge: 3600
       Tags:
         - Key: projeto
           Value: queimadas
