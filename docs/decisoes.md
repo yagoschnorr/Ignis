@@ -778,3 +778,26 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 - **Sem `CreationPolicy`/`cfn-signal`:** o Ubuntu não traz o `cfn-signal`. Por isso o `CREATE_COMPLETE` sai quando os ASGs existem, não quando as instâncias terminam de instalar (mais 3 a 5 minutos). O guia 03 avisa, e quem implanta confere `describe-target-health` e `/var/log/queimadas-pronto`. Para a 5B, o `make implantar` deve esperar os 2 alvos `healthy` antes de imprimir a URL.
 - **Alternativa descartada:** sinalizar com `aws cloudformation signal-resource`, o que exigiria a AWS CLI na instância (D-5.1).
 - **Situação:** proposta.
+
+### D-5.5 Memória dos trabalhadores na t3.small
+
+- **Problema encontrado no teste da 5A (2026-11-28):** nos pedidos de 2024 pelo EC2, o kernel matou consumidores por falta de memória.
+  - **Provas:** `journalctl -k` com `Out of memory: Killed process … (python)`, 6 a 8 vezes por instância, com 770 a 855 MB de `anon-rss` cada; `consumidor_morreu` com `codigo_saida: -9`.
+  - **Efeito:** a t3.small tem 1,9 GB sem swap, e dois consumidores no meio do cálculo da densidade não cabem. Cada morte deixa a tarefa parada até o visibility timeout (30 s), e ela volta com `receive_count` 2 ou 3. O pedido conclui, mas um pedido de 2024 levou 93 s em vez de uns 25 s, e o front mostrou a zona "Sem resposta".
+- **Causa:** `_densidade` monta matrizes de 40.000 células × `FOCOS_POR_BLOCO` focos, e a conta cria várias ao mesmo tempo. Com 500 focos por bloco, cada matriz tem 160 MB.
+- **Decisão:** `FOCOS_POR_BLOCO` passa de 500 para **100**. Medição local com 5.300 focos (São Félix do Xingu, 2024):
+
+  | Bloco | Tempo | Pico do processo |
+  | --- | --- | --- |
+  | 500 | 4,17 s | 741 MB |
+  | 200 | 2,68 s | 377 MB |
+  | 100 | 2,35 s | 255 MB |
+  | 50 | 2,39 s | 194 MB |
+
+  O resultado é igual (diferença relativa máxima de 8×10⁻¹⁶, só arredondamento) e a conta fica mais rápida, porque as matrizes menores cabem no cache do processador. Abaixo de 100 não há ganho de tempo.
+- **Também:** `OOMPolicy=continue` no `queimadas-worker.service`. Com o padrão do systemd (`stop`), uma morte por falta de memória derrubava o **serviço inteiro**: o kernel registrou 8 mortes na 1b e o supervisor só 4. Agora o supervisor recria só o consumidor que morreu (Fase 4).
+- **Alternativas descartadas:**
+  - t3.medium (4 GB): dobra o custo do trabalhador;
+  - um consumidor por instância: perde metade do paralelismo.
+- **Efeito na Fase 6:** a tarefa ficou mais rápida que a calibração da D-2.7. As medições da Fase 6 usam o valor novo.
+- **Situação:** proposta; a equipe confirma no próximo pedido pelo EC2, sem nenhum `Out of memory`.

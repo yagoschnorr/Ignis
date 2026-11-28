@@ -249,20 +249,28 @@ sudo -i
 
 ## Passo 5 — Ler os logs
 
-Dentro da instância (como root):
+Cada papel tem os **seus** serviços. O `queimadas-worker` não existe na instância da API, e vice-versa. Rodar o comando na instância errada dá `-- No entries --` no `journalctl` e `Unit … could not be found` no `systemctl`. Para saber em qual você está, use `cat /etc/queimadas.env` (o `INSTANCIA_ID`) ou a última linha do log de instalação ("instalação da API concluída" ou "instalação do trabalhador concluída").
+
+Em qualquer instância (como root):
 
 ```bash
-# instalação (arranque + api.sh/worker.sh)
-tail -50 /var/log/queimadas-instalacao.log
-
-# serviços: -f acompanha ao vivo, -o cat mostra só a mensagem (as linhas JSON do RNF-4.2)
-journalctl -u queimadas-api -f -o cat           # instância da API
-journalctl -u queimadas-eventos -f -o cat       # instância da API
-journalctl -u queimadas-worker -f -o cat        # trabalhador
-
-# situação dos serviços (active/running, quantas vezes reiniciou)
-systemctl status queimadas-worker
+tail -50 /var/log/queimadas-instalacao.log      # instalação (arranque + api.sh ou worker.sh)
 cat /etc/queimadas.env                          # só nomes de recursos
+```
+
+Na instância **`queimadas-api`** (`-f` acompanha ao vivo; `-o cat` mostra só a mensagem, as linhas JSON do RNF-4.2):
+
+```bash
+systemctl status queimadas-api queimadas-eventos     # active (running)
+journalctl -u queimadas-api -f -o cat                # GET /saude do ALB a cada poucos segundos, status 200
+journalctl -u queimadas-eventos -f -o cat            # consumidor_eventos_iniciado; depois, um evento por município
+```
+
+Na instância **`queimadas-trabalhador`**:
+
+```bash
+systemctl status queimadas-worker                    # active (running)
+journalctl -u queimadas-worker -f -o cat             # supervisor, consumidores e, durante um pedido, as tarefas
 ```
 
 Filtros úteis (`grep '^{'` descarta as linhas que não são JSON):
@@ -429,6 +437,17 @@ Se a instância continuar `unhealthy` por mais de 300 s depois do boot, o ASG a 
 - Confira se os trabalhadores terminaram a instalação (`/var/log/queimadas-pronto`) e se `queimadas-worker` está `active (running)`.
 - Os passos de "Erros comuns" do guia 02 (filas, DLQ, `tarefas_publicadas`) valem igual.
 
+### Consumidores morrendo: `consumidor_morreu` com `"codigo_saida": -9`
+
+`-9` é `SIGKILL`. Se ninguém rodou `kill -9`, foi o kernel por falta de memória:
+
+```bash
+journalctl -k --since "1 hour ago" | grep -iE "out of memory|killed process"
+free -m
+```
+
+A tarefa do processo morto volta para a fila depois de 30 s (`receive_count` 2), e o pedido conclui, mas mais devagar. No front, a zona fica "Sem resposta" nesse intervalo. Foi o que aconteceu no primeiro teste da Fase 5, com o cálculo da densidade usando mais de 700 MB por processo (D-5.5).
+
 ### `You have requested more instances than your current instance limit` / limite de vCPU
 
 O Learner Lab permite no máximo 9 instâncias e 32 vCPU ao mesmo tempo. A stack usa 4 (até 6 se o ASG dos trabalhadores crescer). Procure sobras, por exemplo do teste de fumaça ou de uma stack antiga:
@@ -437,6 +456,10 @@ O Learner Lab permite no máximo 9 instâncias e 32 vCPU ao mesmo tempo. A stack
 aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running \
   --query 'Reservations[].Instances[].[InstanceId, InstanceType, Tags[?Key==`Name`]|[0].Value]' --output table
 ```
+
+### "Falha ao conectar à sua instância: Erro ao estabelecer conexão SSH"
+
+Você está na aba **EC2 Instance Connect** da tela Conectar, que o console abre primeiro. Ela faz SSH na porta 22 a partir de servidores da AWS, e a porta 22 só aceita o `AdminCidr` (CA-5.4). A recusa é o security group funcionando. Use a aba **Session Manager** (Passo 4). Não abra a porta 22 para outros endereços.
 
 ### SSH não conecta (`Connection timed out`)
 

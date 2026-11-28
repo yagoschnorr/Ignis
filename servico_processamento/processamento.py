@@ -30,7 +30,12 @@ from shapely.geometry.polygon import orient  # noqa: E402
 CREDITO = "Dados: Programa Queimadas/INPE · Malha: IBGE"
 TAMANHO_FIGURA_POL = (6, 6)  # polegadas; pixels = polegadas × DPI
 PONTOS_GRADE_DENSIDADE = 200  # a grade da densidade tem 200 × 200 células
-FOCOS_POR_BLOCO = 500  # a densidade é calculada em blocos para não estourar a memória
+# A densidade é calculada em blocos para não estourar a memória. Cada bloco cria
+# várias matrizes de 40.000 células × FOCOS_POR_BLOCO números. Com 500, o pico
+# passava de 700 MB por processo e a t3.small (2 GB) matava consumidores. Com
+# 100, o pico fica perto de 250 MB, a conta é a mesma e ainda é mais rápida
+# (matrizes menores cabem no cache do processador). Medição em D-5.5.
+FOCOS_POR_BLOCO = 100
 
 
 # ---------- contagem ----------

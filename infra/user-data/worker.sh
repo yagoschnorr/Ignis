@@ -63,6 +63,9 @@ chmod 644 /etc/queimadas.env
 #   do SIGKILL.
 # - MPLCONFIGDIR: o matplotlib grava um cache de fontes; o usuário queimadas não tem
 #   pasta pessoal, então o cache vai para /tmp (D-2.5).
+# - OOMPolicy=continue: se o kernel matar um consumidor por falta de memória, o
+#   systemd NÃO derruba o serviço inteiro (o padrão é "stop"); o supervisor recria
+#   só o consumidor morto, como no kill -9 da Fase 4 (D-5.5).
 cat > /etc/systemd/system/queimadas-worker.service <<'EOF'
 [Unit]
 Description=Ignis - supervisor dos trabalhadores (fila de tarefas)
@@ -79,6 +82,7 @@ ExecStart=/opt/queimadas/.venv/bin/python -m servico_processamento.main
 Restart=always
 RestartSec=2
 TimeoutStopSec=70
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target
