@@ -322,3 +322,89 @@ Medido nesta máquina (AMD Ryzen 5 5600X, 12 CPUs lógicas; o t3.small é mais l
 - **Efeito para a Fase 5:** as instâncias usam Ubuntu 24.04 (Python 3.12 do sistema, D-0.1), com o id da AMI lido do mesmo parâmetro do SSM, nunca fixo no template. O acesso principal é o Session Manager.
 - **Prova:** `docs/medicoes/teste_fumaca_learner_lab.md`.
 - **Situação:** confirmada pelo teste.
+
+---
+
+## Fase 4 — Serviço de processamento, eventos e consolidação
+
+### D-4.1 `INSTANCIA_ID` e `AZ` continuam vindo do ambiente
+
+- **Decisão:** não existe `metadados.py`. O Python só lê `INSTANCIA_ID` e `AZ` do ambiente (D-0.3). Na AWS, o user data da Fase 5 consulta o IMDSv2 e grava os dois em `/etc/queimadas.env` (RF-5.3). O supervisor exporta o próprio `INSTANCIA_ID` antes de criar os consumidores, para todos usarem o mesmo valor.
+- **Por quê:** a spec da Fase 4 pedia `metadados.py`, mas isso contradizia a D-0.3 e o RF-5.3. Mantém a configuração sem chamada de rede.
+- **Situação:** confirmada pela equipe (RF-4.7 e artefatos da spec atualizados).
+
+### D-4.2 Falha de tarefa leva o pedido a `FALHOU`
+
+- **Decisão:** ficam o RF-4.4 e os eventos `municipio_falhou` e `consolidacao_falhou`. No 5º recebimento com erro, o consumidor avisa a entrada e não apaga a mensagem; no 6º, o SQS a move para a DLQ.
+- **Situação:** confirmada pela equipe.
+
+### D-4.3 O trabalhador lê também o arquivo do ano seguinte
+
+- **Problema encontrado:** os arquivos do INPE são separados por ano em UTC. Um foco de 01/01/2025 às 01:00 UTC é 31/12/2024 às 22:00 em Belém e está em `focos_pa_2025.parquet`. Lendo só os anos do período, um pedido que termina em 31/12 perderia os focos das últimas 3 horas do ano.
+- **Decisão:** para o período de A a B, o trabalhador lê os anos de A a B+1, se B+1 existir no S3. O filtro exato por `data_local` continua em `processar_municipio`. Teste: `test_foco_de_31_12_em_belem_que_esta_no_arquivo_do_ano_seguinte_conta`.
+- **Limite:** para 2025, não há arquivo de 2026, então os focos de 31/12/2025 entre 21:00 e 23:59 (horário de Belém) ficam de fora.
+- **Situação:** proposta.
+
+### D-4.4 Dados do S3 em cada consumidor
+
+- **Decisão:** na partida, cada consumidor baixa a malha e os 23 Parquets para `/tmp/queimadas/` (cerca de 26 MB). Se o ETag do S3 é o mesmo da última vez, reaproveita o arquivo. Cada Parquet só é lido para a memória quando uma tarefa pede aquele ano, e só com as colunas `lat`, `lon`, `data_local` e `bioma`. O período da última tarefa fica guardado, porque as 144 tarefas de um pedido usam o mesmo período.
+- **Download simultâneo:** dois consumidores da mesma máquina podem baixar o mesmo arquivo ao mesmo tempo. Cada um escreve num arquivo temporário com o próprio PID e troca o nome no fim com `os.replace`, que é atômico.
+- **Situação:** proposta.
+
+### D-4.5 Consolidação
+
+- **Decisão:** com menos itens que municípios na malha, a consolidação levanta `ResultadosIncompletos`. O tratamento é o mesmo de qualquer erro: a mensagem volta depois de 30 s e, no 5º recebimento, vai o `consolidacao_falhou` (RF-4.5 + RF-4.4).
+- **Mapa do Pará:** coroplético em escala de raiz quadrada (`PowerNorm` com gamma 0,5). Em escala linear, os poucos municípios com milhares de focos ficariam vermelhos e todo o resto quase branco. Município sem foco fica na cor de fundo.
+- **Situação:** proposta.
+
+### D-4.6 Condições do consumidor de eventos
+
+- **Decisão:**
+  - Toda condição inclui `attribute_exists(pedido_id)`: sem ela, um evento de pedido desconhecido faria o `UpdateItem` criar um item novo.
+  - A passagem para `CONSOLIDANDO` exige também `status = PROCESSANDO`, o status de origem como pede o C-2. Sem isso, se o `pedido_consolidado` chegasse antes dessa marcação, o pedido voltaria de `CONCLUIDO` para `CONSOLIDANDO`.
+- **RF-4.8 atualizado** com as duas condições.
+- **Situação:** proposta.
+
+### D-4.7 Sinais: o tratador só anota
+
+- **Problema encontrado no ensaio local:** o supervisor travava no Ctrl+C. O tratador de sinal chamava `parar.set()` num `Event` do multiprocessing enquanto o próprio supervisor esperava nesse `Event`. O `set()` fica esperando que os processos em espera acordem, e o que estava esperando era o próprio supervisor.
+- **Decisão:** no supervisor e nos consumidores, o tratador de `SIGTERM`/`SIGINT` só anota que o sinal chegou. O laço principal confere essa anotação. O consumidor ignora `SIGINT`, porque o Ctrl+C chega a todos os processos do terminal e quem coordena o desligamento é o supervisor.
+- **Ensaio:** supervisor com 2 processos contra um endereço inexistente. Os consumidores morreram, foram recriados depois de 5 s e o Ctrl+C terminou tudo com `supervisor_encerrado`.
+- **Situação:** proposta.
+
+### D-4.8 Ajustes no código comum
+
+- **Decisão:**
+  - `para_dynamo`, `de_dynamo` e `para_json` foram para `comum/dynamo.py`, porque os dois serviços usam.
+  - O cliente S3 usa assinatura v4 (`signature_version="s3v4"`): por padrão, o boto3 gerava link pré-assinado com a assinatura v2, que a AWS recusa em buckets novos.
+- **Situação:** proposta.
+
+### D-4.9 Testes contra a AWS fora do `make test`
+
+- **Decisão:** o teste de integração (`tests/integracao/test_kill_consumidor.py`) tem o marcador `aws`, e o `pyproject.toml` usa `-m 'not aws'` por padrão. `make teste-integracao` roda o teste com o `.env.local` carregado.
+- **Como o teste funciona:** publica UMA tarefa de São Félix do Xingu (2020–2024, a mais longa) e mata com `kill -9` o trabalhador A inteiro (supervisor e consumidor) no meio do cálculo. Depois confere que B termina depois do visibility timeout, com `receive_count` ≥ 2 e a DLQ vazia, e apaga o item e o PNG de teste. O pedido completo com 144 municípios e `kill -9` fica para a demonstração manual (guia 02).
+- **Situação:** proposta.
+
+### D-4.10 Execução contra a AWS (2026-11-28)
+
+Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e consumidor de eventos no mesmo computador, stack de dados real no Learner Lab. Densidade ligada, DPI 150, período 2024.
+
+| Pedido | Situação | Duração | Tarefas (A / B) | Observação |
+| --- | --- | ---: | --- | --- |
+| `7ab695a1…` | `CONCLUIDO` | 56,4 s | 84 / 59 nos logs | Pedido normal. Uma tarefa de B não aparece no log: o Ctrl+C no terminal derrubou também o `tee` antes das últimas linhas |
+| `f807a733…` | `CONCLUIDO` | 74,5 s | 108 / 37 | **`kill -9` no trabalhador B** no meio do pedido. As 2 tarefas em andamento em B (`1504059`, `1504901`) voltaram depois do visibility timeout e A as terminou com `receive_count` 2. 144 itens em `resultados`, DLQ vazia |
+| `e08cedca…` | `CONCLUIDO` depois da repetição | — | — | Publicação interrompida no 10º lote; recuperado repetindo o POST com a mesma chave (ver abaixo) |
+
+- **Totais:** nos dois pedidos concluídos, `total_focos` = soma do `resumo.csv` = **56.068**. São os 56.070 focos do arquivo de 2024 menos os 2 que ficam fora da malha do IBGE, o mesmo número do `validacao_dados_2024.md`. Nenhum foco desse arquivo muda de ano no horário de Belém: as passagens do satélite de referência são entre 15h e 19h UTC (D-1.9). A regra da D-4.3 continua valendo para outros dados.
+- **Pedido `e08cedca…`: publicação interrompida.** Ficou com 90 de 144 municípios e `tarefas_publicadas = false`, com as filas e a DLQ vazias. A API gravou o pedido e publicou 9 dos 15 lotes, exatamente 90 tarefas; o 10º lote falhou e a requisição terminou com erro. Os trabalhadores processaram as 90 tarefas que existiam. Esse é o caso da D-3.6.
+  - **Causa do erro no 10º lote:** a confirmar no log da API daquele horário (00:38 UTC), na linha `dependencia_indisponivel`.
+  - **Recuperação, feita e conferida (CA-3.10 na AWS real):** o POST foi repetido com a **mesma** `Idempotency-Key`, mais de 30 s depois. A API publicou de novo as 144 tarefas, os trabalhadores pularam na etapa 1 as 90 que já tinham resultado e o pedido terminou `CONCLUIDO`. No fim: `tarefas_publicadas = true`, 144 códigos no conjunto, 144 itens em `resultados` (nenhum duplicado) e `total_focos` 56.068, igual aos outros dois pedidos.
+  - **Não foi `purge-queue`:** o integrante não rodou esse comando. O aviso de esperar 60 s depois de um `purge-queue` continua no guia 02, porque o risco existe.
+- **Ctrl+C com `tee`:** o Ctrl+C chega também ao `tee`, que morre antes das últimas linhas do trabalhador. O desligamento em si funciona (D-4.7), mas o fim do log se perde. Na AWS não acontece, porque os logs vão para o journald.
+- **Links pré-assinados (CA-4.11):** abertos no navegador. O `resumo.csv` baixou (144 linhas, soma 56.068) e os PNGs abriram: o mapa do Pará e o de São Félix do Xingu (7.356 focos). Para abrir, use `xdg-open "$(curl … | jq -r …)"`: copiar o link do terminal quebrou a URL numa tentativa (`AuthorizationQueryParametersError`).
+- **Duração do pedido `e08cedca…`:** 1.500 s. Esse número inclui os ~25 minutos em que o pedido ficou parado até o POST ser repetido, então **não é medida de desempenho**.
+- **`make teste-integracao` (CA-4.7, versão automatizada): `1 passed` em 71 s.** Tarefa de São Félix do Xingu, 2020–2024: 22.977 focos, 11,6 s de cálculo.
+  - O trabalhador A recebeu a tarefa às 01:09:59,9 e foi morto com `kill -9` 2 s depois, antes da primeira renovação.
+  - A mensagem reapareceu quando venceram os 30 s contados do recebimento. B a recebeu às 01:10:29,8, com `receive_count` 2.
+  - B renovou a visibilidade 10 s depois, como previsto, e terminou as 5 etapas 41 s depois do kill.
+  - Resultado gravado por B, fila vazia, DLQ sem mudança. O teste apagou o item e o PNG que gravou.

@@ -14,7 +14,7 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 ANOS ?= $(shell seq 2003 2025)
 
 .PHONY: ajuda venv test verificar-segredos ingestao implantar remover-dados enviar-dados \
-	teste-fumaca api religar pausar remover-tudo
+	teste-fumaca api eventos trabalhador teste-integracao religar pausar remover-tudo
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -26,6 +26,9 @@ ajuda:
 	@echo "  make enviar-dados       envia focos, malha e manifesto para s3://<bucket>/dados/"
 	@echo "  make teste-fumaca       cria e encerra uma t3.micro para testar o Learner Lab"
 	@echo "  make api                sobe a API local (porta 8000) contra a stack de dados"
+	@echo "  make eventos            sobe o consumidor de eventos do serviço de entrada"
+	@echo "  make trabalhador        sobe um supervisor com NUM_PROCESSOS consumidores (simula 1 instância)"
+	@echo "  make teste-integracao   kill -9 num trabalhador no meio da tarefa, contra a AWS (CA-4.7)"
 	@echo "  make remover-dados      esvazia os buckets e apaga a stack de dados (pede confirmação)"
 	@echo "  make religar | pausar | remover-tudo   (TODO: Fase 5 e 7)"
 
@@ -75,6 +78,17 @@ teste-fumaca:
 # --no-access-log: a própria API escreve uma linha JSON por requisição (RF-3.8).
 api: venv
 	$(CARREGAR_ENV) && $(PY) -m uvicorn servico_entrada.app:app --host 127.0.0.1 --port 8000 --no-access-log
+
+# ---- Fase 4: serviços locais contra a AWS (guia: docs/aws/02-servicos-contra-a-aws.md) ----
+eventos: venv
+	$(CARREGAR_ENV) && $(PY) -m servico_entrada.consumidor_eventos
+
+# Um terminal por "instância". Ex.: NUM_PROCESSOS=2 make trabalhador
+trabalhador: venv
+	$(CARREGAR_ENV) && $(PY) -m servico_processamento.main
+
+teste-integracao: venv
+	$(CARREGAR_ENV) && $(PY) -m pytest -m aws tests/integracao -s
 
 religar:
 	@echo "TODO (Fase 5): conferir credenciais, detectar o IP e recriar a stack de aplicação." && exit 1

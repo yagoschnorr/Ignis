@@ -13,7 +13,7 @@ Idempotência do POST /relatorios (C-6.1, RF-3.5):
 Usamos o *cliente* de baixo nível do DynamoDB, e não o `resource`/`Table`,
 porque a FastAPI atende cada requisição numa thread, e o cliente do boto3
 pode ser usado por várias threads ao mesmo tempo (o `resource` não pode).
-O preço é converter os itens com TypeSerializer/TypeDeserializer.
+A conversão dos itens fica em comum/dynamo.py (D-3.3).
 """
 
 import hashlib
@@ -22,10 +22,10 @@ import re
 import time
 from datetime import date, datetime, timezone
 
-from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
 
 from comum import ids, logs
+from comum.dynamo import de_dynamo, para_dynamo, para_json
 from comum.tempo import instante_utc, ler_instante
 from servico_entrada import publicacao
 from servico_entrada.erros import ErroDaApi
@@ -38,20 +38,6 @@ SATELITES = ("referencia",)
 # interrompida (ex.: SQS fora do ar) e uma repetição do POST publica de novo.
 # Antes disso, a requisição que criou o pedido ainda pode estar publicando.
 REPUBLICAR_DEPOIS_S = 30
-
-_serializador = TypeSerializer()
-_desserializador = TypeDeserializer()
-
-
-def para_dynamo(item):
-    """{"a": "x"} -> {"a": {"S": "x"}} (formato do cliente de baixo nível)."""
-    return {nome: _serializador.serialize(valor) for nome, valor in item.items()}
-
-
-def de_dynamo(item):
-    """{"a": {"S": "x"}} -> {"a": "x"}. Números voltam como Decimal."""
-    return {nome: _desserializador.deserialize(valor) for nome, valor in item.items()}
-
 
 # ---------------------------------------------------------------- validação
 
@@ -157,8 +143,8 @@ def visao_do_pedido(pedido, total_municipios):
         "duracao_s": _duracao_s(pedido),
         "progresso": {"concluidos": len(concluidos), "total": total_municipios},
         "municipios_concluidos": concluidos,
-        "zonas": pedido.get("zonas", {}),
-        "erro": pedido.get("erro"),
+        "zonas": para_json(pedido.get("zonas", {})),
+        "erro": para_json(pedido.get("erro")),
         "servidor_agora": instante_utc(),
         "leitura": "forte",
     }
