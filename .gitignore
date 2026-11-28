@@ -19,3 +19,7 @@ dados/
 # Front-end
 frontend/node_modules/
 frontend/dist/
+
+# Fase 4: logs dos trabalhadores (guia 02) e arquivos baixados pelo cliente CLI
+*.log
+/resultados/

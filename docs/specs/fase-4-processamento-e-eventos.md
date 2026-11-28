@@ -27,15 +27,16 @@ Um pedido completo de ponta a ponta, com a API e dois trabalhadores rodando no U
   Qualquer exceção antes do passo 5 deixa a mensagem na fila: ela volta depois do visibility timeout.
 - **RF-4.4 Falha de tarefa.** Se o cálculo levantar exceção e `ApproximateReceiveCount` ≥ 5, o consumidor envia `municipio_falhou` e **não** apaga a mensagem, que vai para a DLQ no recebimento seguinte. Com menos de 5, só registra o erro no log.
 - **RF-4.5 Consolidação.** Para `consolidar`: `Query` forte de `resultados` do pedido; com menos de 144 itens, não apaga a mensagem (tenta de novo depois do visibility timeout) e, no 5º recebimento, envia `consolidacao_falhou`. Com 144: grava `resumo.json` (C-6.4), `resumo.csv` e `mapa_para.png`, copia para `publico/`, envia `pedido_consolidado` com as chaves e apaga a mensagem. Repetir a consolidação regrava os mesmos objetos.
-- **RF-4.6 Dados de entrada.** Focos e malha são baixados do S3 na partida de cada consumidor para `/tmp/queimadas/`, com reuso se o `ETag` não mudou.
-- **RF-4.7 Heartbeat.** Uma thread do supervisor grava `trabalhadores` (C-3) a cada 10 s com as tarefas em andamento informadas pelos consumidores. `instancia_id` e `az` vêm do IMDSv2; fora da AWS, `local-…` e `local`.
+- **RF-4.6 Dados de entrada.** Focos e malha são baixados do S3 na partida de cada consumidor para `/tmp/queimadas/`, com reuso se o `ETag` não mudou. Cada tarefa lê os Parquets dos anos do período **e do ano seguinte**, porque um foco das primeiras horas de 1º de janeiro (UTC) ainda é 31 de dezembro em Belém e está no arquivo do ano seguinte (D-4.3).
+- **RF-4.7 Heartbeat.** Uma thread do supervisor grava `trabalhadores` (C-3) a cada 10 s com as tarefas em andamento informadas pelos consumidores. `instancia_id` e `az` vêm das variáveis `INSTANCIA_ID` e `AZ` (C-7), que o user data da Fase 5 preenche a partir do IMDSv2 (RF-5.3); fora da AWS, `local-…` e `local` (D-0.3, D-4.1). O supervisor exporta `INSTANCIA_ID` antes de criar os consumidores, para todos usarem o mesmo valor.
 
 ### Serviço de entrada
 
 - **RF-4.8 Consumidor de eventos.** `servico_entrada/consumidor_eventos.py` roda como processo separado da API e trata a fila `eventos`:
-  - `municipio_concluido`: `UpdateItem` com `ADD municipios_concluidos :cod`, `SET status = PROCESSANDO` (condição: status em `RECEBIDO` ou `PROCESSANDO`), `processando_em` se ausente, `ReturnValues=ALL_NEW`. Se o conjunto tem 144 códigos e `consolidacao_enviada` não existe: envia `consolidar` e **depois** faz `SET consolidacao_enviada = true, status = CONSOLIDANDO` com `attribute_not_exists(consolidacao_enviada)`.
+  - `municipio_concluido`: `UpdateItem` com `ADD municipios_concluidos :cod`, `SET status = PROCESSANDO` (condição: status em `RECEBIDO` ou `PROCESSANDO`), `processando_em` se ausente, `ReturnValues=ALL_NEW`. Se o conjunto tem 144 códigos e `consolidacao_enviada` não existe: envia `consolidar` e **depois** faz `SET consolidacao_enviada = true, status = CONSOLIDANDO` com `attribute_not_exists(consolidacao_enviada) AND status = PROCESSANDO` (o status de origem, como pede C-2; D-4.6).
   - `pedido_consolidado`: `SET status = CONCLUIDO, chaves_resultado, total_focos, concluido_em` (condição: status em `PROCESSANDO` ou `CONSOLIDANDO`).
   - `municipio_falhou` e `consolidacao_falhou`: `SET status = FALHOU, erro` (condição: status não final).
+  - Toda condição inclui `attribute_exists(pedido_id)`: sem ela, o `UpdateItem` de um evento de pedido desconhecido criaria um item novo (D-4.6).
   - Apaga o evento só depois do `UpdateItem` (inclusive quando a condição falhou por evento repetido ou atrasado).
 - **RF-4.9** `GET /relatorios/{id}/resultado` (C-6.3) e `GET /mapa-publico` (C-6.7).
 
@@ -47,7 +48,7 @@ Um pedido completo de ponta a ponta, com a API e dois trabalhadores rodando no U
 
 ## 5. Artefatos
 
-`servico_processamento/{main,consumidor,consolidacao,heartbeat,metadados}.py`, `servico_entrada/{consumidor_eventos,resultado,mapa_publico}.py`, `tests/test_processamento_fila.py`, `tests/test_eventos.py`, `tests/integracao/test_kill_consumidor.py`, `docs/aws/02-servicos-contra-a-aws.md`.
+`servico_processamento/{main,consumidor,consolidacao,heartbeat,dados_s3}.py`, `servico_entrada/{consumidor_eventos,resultado,mapa_publico}.py`, `comum/dynamo.py` (conversão de itens, usada pelos dois serviços), `tests/test_processamento_fila.py`, `tests/test_eventos.py`, `tests/integracao/test_kill_consumidor.py` (marcador `aws`, fora do `make test`), alvos do `Makefile` (`eventos`, `trabalhador`, `teste-integracao`), `docs/aws/02-servicos-contra-a-aws.md`. Não há `metadados.py`: o IMDSv2 é lido pelo user data (D-4.1).
 
 ## 6. Critérios de aceitação
 
@@ -75,5 +76,6 @@ R1 (cada serviço só nas próprias tabelas; comunicação por SQS), R2 (N proce
 
 ## 9. Pontos em aberto
 
-- RF-4.4 e os eventos `municipio_falhou` e `consolidacao_falhou` são acréscimo da spec ao plano, para o estado `FALHOU` ter uma causa definida. Revisar em equipe.
+- RF-4.4 e os eventos `municipio_falhou` e `consolidacao_falhou` são acréscimo da spec ao plano, para o estado `FALHOU` ter uma causa definida: resolvido, mantidos pela equipe (D-4.2).
+- Origem de `instancia_id` e `az` (IMDSv2 no Python ou no user data): resolvido, user data (D-4.1).
 - Prazo de 60 s para terminar a tarefa no `SIGTERM`: conferir com o tempo médio medido na Fase 2.

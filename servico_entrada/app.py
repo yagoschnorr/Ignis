@@ -5,8 +5,9 @@ Rodar localmente contra a stack de dados real (Fase 3):
     python -m uvicorn servico_entrada.app:app --port 8000 --no-access-log
     (ou: make api)
 
-Endpoints desta fase: POST /relatorios, GET /relatorios/{id}, GET /relatorios
-e GET /saude. Os de resultado e mapa entram nas Fases 4 e 4B.
+Endpoints: POST /relatorios, GET /relatorios/{id}, GET /relatorios/{id}/resultado,
+GET /relatorios, GET /mapa-publico e GET /saude. Os eventos do processamento são
+tratados por outro processo, servico_entrada/consumidor_eventos.py (Fase 4).
 
 Ao iniciar, a API carrega a configuração e lê do S3 a lista dos 144
 municípios (RF-3.6). Se algo faltar, ela não sobe: melhor falhar na hora do
@@ -24,7 +25,7 @@ from fastapi import Body, FastAPI, Header, Query, Request
 from fastapi.responses import JSONResponse
 
 from comum import aws, config, logs
-from servico_entrada import pedidos, publicacao
+from servico_entrada import mapa_publico, pedidos, publicacao, resultado
 from servico_entrada.erros import ErroDaApi, registrar_tratadores
 
 
@@ -109,6 +110,19 @@ def obter_relatorio(request: Request, pedido_id: str):
     if pedido is None:
         raise ErroDaApi(404, "pedido_nao_encontrado", f"Não existe pedido {pedido_id}.")
     return pedidos.visao_do_pedido(pedido, len(request.app.state.codigos))
+
+
+@app.get("/relatorios/{pedido_id}/resultado")
+def obter_resultado(request: Request, pedido_id: str):
+    """C-6.3: total, contagem por município e links pré-assinados (15 min)."""
+    request.state.pedido_id = pedido_id
+    return resultado.obter(aws.cliente("dynamodb"), aws.cliente("s3"), request.app.state.cfg, pedido_id)
+
+
+@app.get("/mapa-publico")
+def obter_mapa_publico(request: Request):
+    """C-6.7: último mapa do Pará concluído, com cache de 60 s na memória."""
+    return mapa_publico.obter(aws.cliente("s3"), request.app.state.cfg)
 
 
 @app.get("/relatorios")

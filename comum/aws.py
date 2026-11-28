@@ -65,6 +65,9 @@ def _obter(tipo, nome_servico, timeout_leitura_s=None):
         if chave not in _clientes:
             cfg = modulo_config.carregar()
             botocore_cfg = config_botocore(cfg, timeout_leitura_s)
+            if nome_servico == "s3":
+                # Links pré-assinados com assinatura v4 (a v2 é recusada em buckets novos).
+                botocore_cfg = botocore_cfg.merge(ConfigBotocore(signature_version="s3v4"))
             if tipo == "cliente":
                 _clientes[chave] = _sessao.client(nome_servico, config=botocore_cfg)
             else:

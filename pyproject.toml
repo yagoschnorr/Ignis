@@ -7,7 +7,10 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q"
+# Os testes marcados "aws" usam a stack real e ficam fora do "make test".
+# Para rodar: make teste-integracao (equivale a pytest -m aws).
+addopts = "-q -m 'not aws'"
 markers = [
     "dados: lê os arquivos reais de dados/ (gerados por make ingestao); pulado se não existirem",
+    "aws: usa a stack de dados real no Learner Lab; só roda com -m aws",
 ]
