@@ -89,6 +89,19 @@ describe("PainelResultado", () => {
     expect(onAbrirMunicipio).toHaveBeenCalledWith("1500000");
   });
 
+  it("teclado: ↓ e ↑ andam entre as linhas do ranking e Enter abre o município", () => {
+    const { onAbrirMunicipio } = montar();
+    const linhas = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    linhas[0]!.focus();
+    fireEvent.keyDown(linhas[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(linhas[1]);
+    fireEvent.keyDown(linhas[1]!, { key: "ArrowDown" });
+    fireEvent.keyDown(linhas[2]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(linhas[1]);
+    fireEvent.keyDown(linhas[1]!, { key: "Enter" });
+    expect(onAbrirMunicipio).toHaveBeenCalledWith("1500001");
+  });
+
   it("'Ver todos' mostra a tabela completa com busca (alternativa ao mapa)", () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: "Ver todos os 144 municípios" }));

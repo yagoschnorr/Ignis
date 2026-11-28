@@ -5,6 +5,7 @@ import {
   formatarDuracao,
   formatarIdCurto,
   formatarPeriodo,
+  teclarNaLinha,
 } from "@/shared/utils";
 import { useHistorico } from "../hooks/useHistorico";
 import estilos from "./PainelHistorico.module.css";
@@ -104,9 +105,9 @@ export function PainelHistorico({
                       className={`${estilos.linha} ${selecionado ? estilos.selecionada : ""}`}
                       aria-selected={selecionado || undefined}
                       onClick={() => onAbrirPedido(item.pedido_id)}
-                      onKeyDown={(evento) => {
-                        if (evento.key === "Enter") onAbrirPedido(item.pedido_id);
-                      }}
+                      onKeyDown={(evento) =>
+                        teclarNaLinha(evento, () => onAbrirPedido(item.pedido_id))
+                      }
                     >
                       <td className={estilos.id} title={item.pedido_id}>
                         {formatarIdCurto(item.pedido_id)}

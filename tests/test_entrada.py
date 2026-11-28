@@ -228,7 +228,9 @@ def test_erros_sempre_no_formato_codigo_detalhe(api):
         "corpo_invalido": api.post("/relatorios", content=b"isto nao e json",
                                    headers={"Idempotency-Key": "k", "Content-Type": "application/json"}),
         "parametro_invalido": api.get("/relatorios?limite=0"),
-        "rota_nao_encontrada": api.get("/nao-existe"),
+        # Fora da API, um caminho desconhecido devolve o index.html do front (C-6.9);
+        # dentro dela, continua 404 em JSON.
+        "rota_nao_encontrada": api.get("/relatorios/a/b/c"),
         "metodo_nao_permitido": api.delete("/relatorios"),
         "pedido_nao_encontrado": api.get(f"/relatorios/{ids.pedido_id_de('nunca-usada')}"),
     }

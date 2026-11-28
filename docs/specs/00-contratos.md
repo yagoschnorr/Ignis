@@ -287,7 +287,7 @@ Na Fase 4 a resposta tem só `mapa_png_url`; os dois campos GeoJSON, `total_foco
 
 ### C-6.9 `GET /`
 
-Serve `frontend/dist` (4B.5). Rotas desconhecidas fora de `/relatorios`, `/mapa-publico` e `/saude` devolvem `index.html`.
+Serve `frontend/dist` (4B.5, `servico_entrada/front.py`). Rotas desconhecidas fora de `/relatorios`, `/mapa-publico` e `/saude` devolvem `index.html`; dentro desses prefixos, um caminho inexistente continua 404 `rota_nao_encontrada` em JSON. O front usa rotas por hash (`#/pedidos/<id>`, D-4B3.2), então recarregar a página sempre pede `/`. Cabeçalhos: `index.html` com `Cache-Control: no-cache`; `/assets/*` (nome com hash) com cache de 1 ano. Sem o build, `GET /` responde 404 explicando que falta `make front`.
 
 ## C-7. Variáveis de ambiente
 

@@ -8,20 +8,78 @@ Página única em React + TypeScript (Vite) que segue o design de `docs/design/`
 
 ## Como rodar
 
-Pré-requisito: Node.js 22.12 ou mais novo (`node -v`). Na pasta `frontend/`:
+Pré-requisito: Node.js 22.12 ou mais novo (`node -v`). A API precisa da stack de dados de pé e do `.env.local` (guia `docs/aws/01-stack-de-dados.md`).
+
+### Em desenvolvimento (com recarga automática)
 
 ```bash
-npm ci            # instala as versões exatas do package-lock.json
-npm run dev       # http://localhost:5173, com proxy para a API em http://localhost:8000
-npm run typecheck # TypeScript strict
-npm run lint      # ESLint, inclusive as regras da arquitetura
-npm run test      # Vitest
-npm run build     # gera dist/ (servido pela API na 4B.5)
+make api          # terminal 1: API em http://localhost:8000
+make eventos      # terminal 2: consumidor de eventos
+NUM_PROCESSOS=2 make trabalhador   # terminal 3 (e um 4º terminal para a segunda "zona", com AZ=...)
+make front-dev    # terminal 5: front em http://localhost:5173
 ```
 
-Em desenvolvimento, suba também a API (`make api`, na raiz). O Vite repassa `/relatorios`, `/mapa-publico` e `/saude` para a porta 8000. O navegador vê uma origem só, como na AWS, onde a própria API serve o front (C-6.9).
+O Vite repassa `/relatorios`, `/mapa-publico` e `/saude` para a porta 8000. O navegador vê uma origem só, como na AWS.
+
+### Com o build, servido pela API (como na AWS)
+
+```bash
+make front        # npm ci + npm run build -> frontend/dist
+make api          # abre http://localhost:8000/ (sem o Vite)
+```
+
+A FastAPI serve `frontend/dist` em `/` (`servico_entrada/front.py`, C-6.9):
+- `index.html` sai com `Cache-Control: no-cache`;
+- `/assets/*` (nome com hash) sai com cache de 1 ano;
+- qualquer caminho que não seja arquivo nem API volta para o `index.html`;
+- caminhos inexistentes da API continuam 404 em JSON.
+
+Sem o build, `GET /` responde 404 dizendo para rodar `make front`.
+
+### Verificações (dentro de `frontend/`)
+
+```bash
+npm run typecheck # TypeScript strict
+npm run lint      # ESLint, inclusive as regras da arquitetura
+npm run test      # Vitest (componentes, hooks, arquitetura, estilos e contraste)
+npm run build     # gera dist/
+```
 
 O selo "Dados fictícios" só aparece com `VITE_DADOS_FICTICIOS=true` (ex.: `VITE_DADOS_FICTICIOS=true npm run dev`).
+
+### Telas, rotas e endpoints
+
+| Tela | Rota (hash) | Endpoints da API | Feature |
+| --- | --- | --- | --- |
+| 1 · Início (mapa público) | `#/` | `GET /mapa-publico` (a cada 60 s) e os 2 GeoJSON do S3 | `mapa` |
+| 2 · Novo relatório e 8a · período inválido | `#/novo` | `POST /relatorios` (Idempotency-Key) | `novo-relatorio` |
+| 3 e 4 · Pedido em andamento e falha de zona | `#/pedidos/<id>` | `GET /relatorios/{id}` (a cada 2 s, leitura forte) | `acompanhamento` + `mapa` |
+| 5 · Pedido concluído (ou falhou) | `#/pedidos/<id>` | `GET /relatorios/{id}/resultado` e `GET /relatorios/{id}/mapa` | `resultado` + `mapa` |
+| 6 · Detalhe do município | `#/pedidos/<id>/municipios/<cod>` | o resultado do pedido (C-6.3), sem chamada nova | `municipio` |
+| 7 · Histórico | `#/historico` | `GET /relatorios?limite=20` (leitura eventual) | `historico` |
+| 8b · Servidor indisponível | qualquer uma | estado de erro do cliente (rede, 5xx, 429 depois das 4 tentativas) | `app/` |
+
+### Implantação (Fase 5)
+
+`scripts/publicar_artefato.sh` ainda não existe (Fase 5). Quando for escrito, ele precisa (RF-4B5.4, RF-5.1):
+1. rodar `make front` (ou `cd frontend && npm ci && npm run build`) **no computador da equipe**;
+2. incluir `frontend/dist/` no `app-<git_sha>.tar.gz`, no mesmo caminho relativo (`frontend/dist`), porque é lá que a API procura o build (`servico_entrada/front.py`, `PASTA_FRONT`);
+3. **não** incluir `frontend/node_modules` nem o código-fonte do front: as instâncias não precisam de Node.
+
+### Acessibilidade (RF-4B5.3)
+
+- **Teclado:**
+  - o primeiro Tab mostra "Pular para o conteúdo";
+  - depois vêm barra superior → trilho → painel → controles do mapa → mapa (o Leaflet aceita setas e +/−) → legenda;
+  - ao abrir um painel, o foco vai para o título;
+  - o Esc fecha, nessa ordem, o popup do mapa, o menu de camadas e o painel, e devolve o foco ao item do trilho. No detalhe do município, o Esc volta ao ranking;
+  - no formulário, o foco vai para o primeiro campo inválido;
+  - nas tabelas (ranking, todos os municípios, histórico), ↑ e ↓ andam entre as linhas e Enter abre (`teclarNaLinha`, em `shared/utils`).
+- **Contraste:** `tests/contraste.test.ts` calcula a razão WCAG de cada par de tokens usado em texto e exige pelo menos 4,5:1. Ele achou uma falha, já corrigida: a etiqueta "1b" do cartão de zona tinha texto branco sobre `--zona-b` (3,36:1) e passou para `--zona-b-texto` (5,26:1).
+- **Alternativa ao mapa:**
+  - a tabela com os 144 municípios no resultado ("Ver todos os 144 municípios");
+  - o gráfico mensal com `role="img"` e uma tabela oculta;
+  - o PNG com `alt` descritivo.
 
 ## Estrutura (feature-based)
 
@@ -146,7 +204,7 @@ Rotas por hash (D-4B3.2), em `app/rotas.ts`: `#/` (mapa público), `#/novo`, `#/
 
 ## Diferenças conhecidas em relação ao design
 
-Lista mantida até a 4B.5 (RF-4B5.2). Cada item fica com o motivo e a aprovação da equipe.
+Lista da conferência final (RF-4B5.2): cada tela comparada com `docs/design/telas/` em 1440 × 900 (D-4B5.2). Cada item fica com o motivo; a equipe aprova no pull request (CA-4B5.4).
 
 | Onde | Diferença | Motivo | Situação |
 | --- | --- | --- | --- |
@@ -162,3 +220,7 @@ Lista mantida até a 4B.5 (RF-4B5.2). Cada item fica com o motivo e a aprovaçã
 | Fundo claro do mapa | Esri World Light Gray Canvas, em vez do CARTO Positron | O CARTO passou a exigir chave de API; o fundo da Esri traz nomes de países | Confirmada (D-4B2.3) |
 | Popup | Abre no ponto clicado, sem o gráfico mensal | O centroide pode cair fora do município; o gráfico entra com o detalhe (4B.4) | Proposta (D-4B2.4) |
 | Pontos dos focos | Com os dados reais, cobrem boa parte do sul do Pará | As telas usam poucos pontos fictícios | Registro (D-4B2.5) |
+| Etiqueta "1b" do cartão de zona | Fundo `--zona-b-texto` (verde mais escuro) em vez de `--zona-b` | Texto branco sobre `--zona-b` dá 3,36:1 e reprova o contraste (handoff 7.1) | Proposta (D-4B5.3) |
+| Menu de camadas (tela 6) | Não abre sozinho no detalhe do município | Na tela 6 ele aparece aberto só para demonstrar o controle | Proposta (D-4B5.2) |
+| Satélite | Imagem real da Esri | "Imagem de satélite ilustrativa neste protótipo" era só do design | Registro (D-4B5.2) |
+| Selo "Dados fictícios" | Desligado por padrão | Os dados são reais; o selo só aparece com `VITE_DADOS_FICTICIOS=true` | Registro (D-4B1.6) |

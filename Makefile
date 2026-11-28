@@ -14,7 +14,8 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 ANOS ?= $(shell seq 2003 2025)
 
 .PHONY: ajuda venv test verificar-segredos ingestao implantar remover-dados enviar-dados \
-	teste-fumaca api eventos trabalhador teste-integracao malha-web religar pausar remover-tudo
+	teste-fumaca api eventos trabalhador teste-integracao malha-web front front-dev \
+	religar pausar remover-tudo
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -26,7 +27,9 @@ ajuda:
 	@echo "  make implantar          cria ou atualiza a stack de dados (S3, DynamoDB, SQS) e grava .env.local"
 	@echo "  make enviar-dados       envia focos, malha e manifesto para s3://<bucket>/dados/"
 	@echo "  make teste-fumaca       cria e encerra uma t3.micro para testar o Learner Lab"
-	@echo "  make api                sobe a API local (porta 8000) contra a stack de dados"
+	@echo "  make api                sobe a API local (porta 8000) contra a stack de dados; serve o front em /"
+	@echo "  make front              gera o build do front-end (frontend/dist), servido pela API em /"
+	@echo "  make front-dev          front-end em desenvolvimento (http://localhost:5173, com make api ligado)"
 	@echo "  make eventos            sobe o consumidor de eventos do serviço de entrada"
 	@echo "  make trabalhador        sobe um supervisor com NUM_PROCESSOS consumidores (simula 1 instância)"
 	@echo "  make teste-integracao   kill -9 num trabalhador no meio da tarefa, contra a AWS (CA-4.7)"
@@ -83,6 +86,15 @@ teste-fumaca:
 # --no-access-log: a própria API escreve uma linha JSON por requisição (RF-3.8).
 api: venv
 	$(CARREGAR_ENV) && $(PY) -m uvicorn servico_entrada.app:app --host 127.0.0.1 --port 8000 --no-access-log
+
+# ---- Fase 4B: front-end (guia: docs/frontend.md) ----
+# npm ci instala as versões exatas do package-lock.json. O build vai para
+# frontend/dist, que a API serve em / (C-6.9).
+front:
+	cd frontend && npm ci && npm run build
+
+front-dev:
+	cd frontend && npm run dev
 
 # ---- Fase 4: serviços locais contra a AWS (guia: docs/aws/02-servicos-contra-a-aws.md) ----
 eventos: venv

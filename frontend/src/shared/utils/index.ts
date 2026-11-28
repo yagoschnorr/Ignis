@@ -2,3 +2,4 @@
 export * from "./formatacao";
 export { lerToken } from "./tokens";
 export { useRelogio } from "./useRelogio";
+export { teclarNaLinha } from "./teclado";

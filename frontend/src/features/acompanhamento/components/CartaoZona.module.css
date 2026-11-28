@@ -43,8 +43,10 @@
 .a {
   background: var(--zona-a);
 }
+/* Etiqueta "1b": texto branco sobre --zona-b daria 3,36:1 (reprova). --zona-b-texto
+   dá 5,26:1 (handoff 7.1, tests/contraste.test.ts). A barra continua com --zona-b. */
 .b {
-  background: var(--zona-b);
+  background: var(--zona-b-texto);
 }
 
 .nome {

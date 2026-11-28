@@ -1,7 +1,6 @@
-import type { KeyboardEvent } from "react";
 import { tokenDaClasse } from "@/features/mapa";
 import { Esqueleto } from "@/shared/ui";
-import { formatarInteiro } from "@/shared/utils";
+import { formatarInteiro, teclarNaLinha } from "@/shared/utils";
 import type { LinhaDoRanking } from "../ranking";
 import estilos from "./Tabelas.module.css";
 
@@ -16,7 +15,7 @@ interface Props {
 
 /**
  * Tabela de ranking (handoff 2.10). A linha inteira é clicável; pelo teclado,
- * ↑ e ↓ andam entre as linhas e Enter abre o município.
+ * ↑ e ↓ andam entre as linhas e Enter abre o município (teclarNaLinha).
  */
 export function TabelaRanking({
   linhas,
@@ -25,16 +24,6 @@ export function TabelaRanking({
   selecionado = null,
   onAbrir,
 }: Props) {
-  function aoTeclar(evento: KeyboardEvent<HTMLTableRowElement>, codIbge: string) {
-    const linha = evento.currentTarget;
-    if (evento.key === "Enter") onAbrir(codIbge);
-    else if (evento.key === "ArrowDown") (linha.nextElementSibling as HTMLElement | null)?.focus();
-    else if (evento.key === "ArrowUp")
-      (linha.previousElementSibling as HTMLElement | null)?.focus();
-    else return;
-    evento.preventDefault();
-  }
-
   return (
     <table className={estilos.tabela}>
       <thead>
@@ -63,7 +52,7 @@ export function TabelaRanking({
                 className={`${estilos.clicavel} ${linha.cod_ibge === selecionado ? estilos.selecionada : ""}`}
                 aria-selected={linha.cod_ibge === selecionado || undefined}
                 onClick={() => onAbrir(linha.cod_ibge)}
-                onKeyDown={(evento) => aoTeclar(evento, linha.cod_ibge)}
+                onKeyDown={(evento) => teclarNaLinha(evento, () => onAbrir(linha.cod_ibge))}
               >
                 <td className={`${estilos.posicao} tnum`}>{linha.posicao}</td>
                 <td>

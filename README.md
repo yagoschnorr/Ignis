@@ -6,7 +6,12 @@ O padrão é **serviço de entrada + fila + trabalhadores**: uma API (FastAPI at
 
 Fonte dos dados: focos do [Programa Queimadas do INPE](https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/) (satélite de referência) e malha municipal do [IBGE](https://servicodados.ibge.gov.br/api/docs/malhas?versao=3).
 
-> **Estado atual: Fase 2.** Estrutura, configuração, ingestão local dos dados e processamento de um município (contagem e mapa), testado e medido com processos em paralelo. Nenhum recurso existe na AWS ainda.
+> **Estado atual: Fase 4B concluída.**
+> - Stack de dados na AWS (S3, DynamoDB, SQS) criada por script.
+> - API de pedidos idempotente, trabalhadores com processos em paralelo, eventos e consolidação, testados contra a AWS (inclusive com `kill -9` num trabalhador).
+> - Front-end em React servido pela própria API.
+>
+> A Fase 5 (EC2, Auto Scaling e ALB) ainda não foi feita: por enquanto, a API e os trabalhadores rodam no computador da equipe.
 
 ## Dados (Fase 1)
 
@@ -27,6 +32,29 @@ Os arquivos baixados e gerados ficam em `dados/` (fora do Git). Relatórios em `
 
 Resultados em `docs/medicoes/bench_local.md` (e `bench_local_densidade.md`). A explicação de por que usamos processos e não threads está em `docs/decisoes.md` (D-2.1).
 
+## Stack de dados e serviços contra a AWS (Fases 3 e 4)
+
+Com o Learner Lab ligado e `~/.aws/credentials` atualizado:
+
+```bash
+make implantar        # cria ou atualiza a stack de dados e grava .env.local (só nomes)
+make enviar-dados     # focos e malha para o S3
+make api              # API em http://localhost:8000
+make eventos          # consumidor de eventos
+NUM_PROCESSOS=2 make trabalhador   # um terminal por "instância"
+```
+
+Guias: [`docs/aws/01-stack-de-dados.md`](docs/aws/01-stack-de-dados.md) e [`docs/aws/02-servicos-contra-a-aws.md`](docs/aws/02-servicos-contra-a-aws.md).
+
+## Front-end (Fase 4B)
+
+```bash
+make front            # gera frontend/dist; a API serve em http://localhost:8000/
+make front-dev        # desenvolvimento em http://localhost:5173 (com make api ligado)
+```
+
+Telas, rotas, endpoints, arquitetura e diferenças em relação ao design: [`docs/frontend.md`](docs/frontend.md).
+
 ## Documentação
 
 | Arquivo | Conteúdo |
@@ -34,6 +62,9 @@ Resultados em `docs/medicoes/bench_local.md` (e `bench_local_densidade.md`). A e
 | [`docs/PLANO.md`](docs/PLANO.md) | Plano de implementação: arquitetura, fases, prompts e commits |
 | [`docs/specs/`](docs/specs/README.md) | O que cada fase entrega e como provar; contratos em `00-contratos.md` |
 | [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) | Guia passo a passo: Learner Lab, credenciais, AWS CLI, chave SSH |
+| [`docs/aws/01-stack-de-dados.md`](docs/aws/01-stack-de-dados.md) | Stack de dados: implantar, conferir no console, remover |
+| [`docs/aws/02-servicos-contra-a-aws.md`](docs/aws/02-servicos-contra-a-aws.md) | API, eventos e trabalhadores locais contra a AWS; `kill -9`; DLQ |
+| [`docs/frontend.md`](docs/frontend.md) | Front-end: como rodar, telas e endpoints, arquitetura, acessibilidade, diferenças do design |
 | [`docs/decisoes.md`](docs/decisoes.md) | Decisões tomadas e alternativas descartadas |
 | [`CLAUDE.md`](CLAUDE.md) | Regras do projeto para o Claude Code |
 
@@ -72,6 +103,8 @@ aws --version && python3 --version
 make venv     # cria .venv com python3.12 e instala as dependências fixas
 make test     # roda os testes
 ```
+
+**Front-end:** Node.js 22.12 ou mais novo (`node -v`). Os testes do front rodam com `cd frontend && npm ci && npm run test`.
 
 Se o seu `python3` não for o 3.12, ou se o `make venv` reclamar de `ensurepip`, instale o pacote do venv da versão (`sudo apt install python3.12-venv`) ou use o 3.11: `make test PYTHON=python3.11`.
 

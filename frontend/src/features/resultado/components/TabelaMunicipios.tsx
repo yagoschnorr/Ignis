@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { classe, FAIXAS } from "@/features/mapa";
-import { formatarInteiro } from "@/shared/utils";
+import { formatarInteiro, teclarNaLinha } from "@/shared/utils";
 import type { LinhaDoRanking } from "../ranking";
 import estilos from "./Tabelas.module.css";
 
@@ -97,9 +97,7 @@ export function TabelaMunicipios({ linhas, onAbrir }: Props) {
               tabIndex={0}
               className={estilos.clicavel}
               onClick={() => onAbrir(linha.cod_ibge)}
-              onKeyDown={(evento) => {
-                if (evento.key === "Enter") onAbrir(linha.cod_ibge);
-              }}
+              onKeyDown={(evento) => teclarNaLinha(evento, () => onAbrir(linha.cod_ibge))}
             >
               <td>{linha.nome}</td>
               <td className={estilos.codigo}>{linha.cod_ibge}</td>

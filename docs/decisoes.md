@@ -666,3 +666,53 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - **Tela 6:** gráfico, miniatura, "Enquadrar no mapa" e "Baixar PNG" funcionaram, e o "Ver detalhes" do popup abriu o município.
   - **CA-4B4.3:** com a API desligada, apareceu "Sem conexão com o servidor"; depois de religar, o "Tentar de novo" recarregou.
   - **CA-4B4.1:** os totais de 3 municípios na tela bateram com o CSV baixado.
+
+---
+
+## Fase 4B.5 — Build servido pela API e conferência com o design
+
+### D-4B5.1 A API serve o build do front (RF-4B5.1, C-6.9)
+
+- **Decisão:** `servico_entrada/front.py` monta, em `/`, um `StaticFiles` sobre `frontend/dist`, depois de todas as rotas da API.
+  - **Volta para o `index.html`:** qualquer caminho que não seja arquivo do build nem da API volta para o `index.html`. As rotas do front são por hash (D-4B3.2), então recarregar a página pede `/`; a volta cobre links digitados ou antigos.
+  - **Caminhos da API:** inexistentes em `/relatorios`, `/mapa-publico` e `/saude` continuam 404 em JSON (`rota_nao_encontrada`). Métodos não aceitos dão 405 `metodo_nao_permitido`.
+  - **Cache:** `index.html` com `Cache-Control: no-cache` (o navegador pega o build novo depois de uma implantação); `/assets/*` (nome com hash) com 1 ano.
+  - **GeoJSON estáticos:** saem como `application/geo+json`.
+  - **Sem o build:** `GET /` responde 404 dizendo para rodar `make front`, e a API sobe normalmente.
+- **Mesma origem, sem CORS:** a página e a API vêm do mesmo endereço.
+- **Testes:** `tests/test_front.py` (build falso numa pasta temporária): raiz, assets, GeoJSON, volta para o index, 404 da API, `../` bloqueado e sem build.
+- **Alvos:** `make front` (npm ci + build) e `make front-dev`.
+- **Conferência da equipe (2026-11-28, CA-4B5.1):** com `make front` e `make api`, a página abriu em `http://localhost:8000/` sem o Vite, o pedido rodou e recarregar (F5) na tela do pedido voltou para a mesma tela.
+- **Situação:** proposta.
+
+### D-4B5.2 Conferência com o design
+
+- **Como foi feita:** cada tela foi comparada com `docs/design/telas/` em 1440 × 900 ao longo das subfases: telas 1 e 2 (D-4B2.5, D-4B3.7), 3 e 4 (D-4B3.7) e 5, 6 e 7 (D-4B4.6), por capturas com servidor falso e com a stack real. A 8a e a 8b estão cobertas por testes e pela conferência da equipe (CA-4B4.3).
+- **Diferenças restantes:** listadas com o motivo em `docs/frontend.md` ("Diferenças conhecidas em relação ao design"), para a equipe aprovar no pull request (CA-4B5.4). Entraram:
+  - o menu de camadas não abre sozinho na tela 6: no design ele aparece aberto só para demonstrar o controle;
+  - a imagem de satélite é real, enquanto a do design era ilustrativa.
+- **Situação:** proposta; a aprovação fica para a equipe.
+
+- **Ajuste pedido pela equipe (atribuição do mapa):** com o painel aberto, a escala e a atribuição sobem 112 px (handoff 2.12) para não ficar atrás da legenda horizontal. Em telas de 1920 px ou mais (`@media (min-width: 120em)`), as duas cabem ao lado da legenda e voltam para o canto inferior direito. Em 1440 px, a referência do design, a regra do handoff continua, porque a atribuição do satélite cobriria a legenda.
+
+### D-4B5.3 Acessibilidade
+
+- **Teclado:**
+  - "Pular para o conteúdo";
+  - foco no título ao abrir cada painel;
+  - Esc em camadas: popup, depois menu, depois painel; no detalhe do município, volta ao ranking;
+  - foco no primeiro campo inválido do formulário;
+  - ↑ ↓ e Enter nas três tabelas (`teclarNaLinha`, testado no ranking).
+- **Contraste:** `tests/contraste.test.ts` calcula a razão WCAG dos 29 pares de tokens usados em texto (≥ 4,5:1) e do anel de foco (≥ 3:1), com os valores lidos do `tokens.css`. O teste achou uma falha, já corrigida: a etiqueta "1b" do cartão de zona tinha texto branco sobre `--zona-b` (3,36:1) e passou para `--zona-b-texto` (5,26:1), como o handoff 7.1 recomenda. A barra de progresso continua com `--zona-b`, porque lá não há texto.
+- **Conferência da equipe (2026-11-28, CA-4B5.3):** o fluxo inteiro foi feito só pelo teclado (novo relatório, acompanhamento, resultado, detalhe e histórico), e tudo funcionou.
+- **Situação:** proposta.
+
+### D-4B5.4 Artefato da Fase 5
+
+- **Decisão:** o `scripts/publicar_artefato.sh` ainda não existe. A instrução ficou em `docs/frontend.md` ("Implantação"):
+  - gerar o build no computador da equipe;
+  - incluir `frontend/dist/` no `app-<git_sha>.tar.gz`, no mesmo caminho relativo que a API procura;
+  - não levar `node_modules`.
+
+  As instâncias não precisam de Node (RF-4B5.4).
+- **Situação:** pendente para a Fase 5.

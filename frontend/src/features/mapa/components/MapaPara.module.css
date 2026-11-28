@@ -50,9 +50,22 @@
   margin-bottom: var(--space-2);
 }
 
-/* Painel aberto: a escala sobe para não ficar atrás da legenda horizontal. */
+/* Painel aberto: a escala e a atribuição sobem para não ficar atrás da legenda horizontal
+   (handoff 2.12: bottom 112). */
 .comPainel :global(.leaflet-bottom.leaflet-right) {
   margin-bottom: var(--escala-baixo-painel);
+}
+
+/*
+ * Tela larga (1920 px ou mais = 120em): a legenda horizontal termina perto de x = 1400
+ * (mais larga durante o pedido) e a atribuição mais longa, a do satélite, tem uns 490 px.
+ * Cabem lado a lado, então escala e atribuição voltam para o canto inferior direito.
+ * A media query usa em porque var() não funciona em @media.
+ */
+@media (min-width: 120em) {
+  .comPainel :global(.leaflet-bottom.leaflet-right) {
+    margin-bottom: var(--space-2);
+  }
 }
 
 /* Dica do hover (nome e total). */
