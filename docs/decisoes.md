@@ -800,4 +800,23 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - t3.medium (4 GB): dobra o custo do trabalhador;
   - um consumidor por instância: perde metade do paralelismo.
 - **Efeito na Fase 6:** a tarefa ficou mais rápida que a calibração da D-2.7. As medições da Fase 6 usam o valor novo.
-- **Situação:** proposta; a equipe confirma no próximo pedido pelo EC2, sem nenhum `Out of memory`.
+- **Conferência da equipe (2026-11-28):** depois da atualização da stack com o artefato novo (rolling update), um pedido de 2024 pelo ALB:
+  - concluiu em **25,4 s** (antes, 93 s);
+  - teve 2 PIDs por zona (67 municípios na 1a e 77 na 1b) e nenhuma tarefa recebida mais de uma vez;
+  - nos dois trabalhadores, zero `Out of memory` no kernel e zero `consumidor_morreu`.
+- **Situação:** confirmada.
+
+### D-5.6 Créditos de CPU medidos (ponto em aberto da spec, para a Fase 6)
+
+- **Medição (2026-11-28, `CPUCreditBalance` médio do ASG `queimadas-trabalhadores`, em períodos de 5 min):**
+  - antes da troca das instâncias: 11,5 e 13,3 créditos;
+  - logo depois do rolling update: **0,19**;
+  - nos 15 minutos seguintes: 1,2, depois 3,2, depois 4,4.
+
+  Instâncias T3 novas, em modo `standard`, nascem praticamente sem saldo. O saldo sobe só 1 a 2 créditos a cada 5 minutos, descontado o que se gasta.
+- **Efeito:** um pedido de 2024 usa as 2 vCPU por cerca de 25 s, perto de 1 crédito por trabalhador. Logo depois de criar a stack, o saldo pode não bastar, e a CPU cai para a linha de base (20% por vCPU na t3.small). Isso distorceria as medições da Fase 6.
+- **Situação:** em aberto, para a Fase 6. As opções são:
+  - esperar cerca de 15 minutos depois do `implantar` antes de medir;
+  - usar `CreditosCpu=unlimited`, que já é parâmetro do `app.yaml` (o excedente é cobrado por vCPU-hora);
+
+  e anotar o `CPUCreditBalance` junto de cada medição.
