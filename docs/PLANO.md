@@ -86,7 +86,7 @@ Os valores são o ponto de partida; a Fase 6 mede e ajusta.
 | Histórico de pedidos | DynamoDB `pedidos` | Entrada | Entrada | Sim: leitura eventual (medir o atraso na Fase 6) |
 | Heartbeat dos trabalhadores | DynamoDB `trabalhadores`, com TTL | Processamento | Script de demonstração | Sim: até 10 s |
 | Tarefas e eventos | SQS | Entrada e processamento | Processamento e entrada | Entrega "pelo menos uma vez": duplicatas tratadas no consumidor |
-| Focos e malha municipal | S3 `dados/` | Script de ingestão | Processamento | Não muda depois da carga |
+| Focos e malha municipal | S3 `dados/` | Script de ingestão | Processamento; entrada só a malha, ao iniciar | Não muda depois da carga |
 
 DynamoDB, S3 e SQS já guardam cópias em mais de uma zona, como a própria lauda registra. A cópia não aparece no console como no RDS Multi-AZ, então na demonstração mostrem a tabela ou o bucket e o trecho do código com `ConsistentRead=True`.
 

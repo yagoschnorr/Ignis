@@ -13,7 +13,8 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 # Ingestão (Fase 1): todos os anos (2003 a 2025) ou só alguns: make ingestao ANOS="2023 2024"
 ANOS ?= $(shell seq 2003 2025)
 
-.PHONY: ajuda venv test verificar-segredos ingestao implantar religar pausar remover-tudo
+.PHONY: ajuda venv test verificar-segredos ingestao implantar remover-dados enviar-dados \
+	teste-fumaca api religar pausar remover-tudo
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -21,7 +22,12 @@ ajuda:
 	@echo "  make test               roda os testes (cria o .venv se faltar)"
 	@echo "  make verificar-segredos procura credenciais nos arquivos versionados"
 	@echo "  make ingestao           baixa focos (2003-2025) e malha; gera Parquets, GeoJSON e relatórios"
-	@echo "  make implantar | religar | pausar | remover-tudo   (TODO: Fase 3 e 5)"
+	@echo "  make implantar          cria ou atualiza a stack de dados (S3, DynamoDB, SQS) e grava .env.local"
+	@echo "  make enviar-dados       envia focos, malha e manifesto para s3://<bucket>/dados/"
+	@echo "  make teste-fumaca       cria e encerra uma t3.micro para testar o Learner Lab"
+	@echo "  make api                sobe a API local (porta 8000) contra a stack de dados"
+	@echo "  make remover-dados      esvazia os buckets e apaga a stack de dados (pede confirmação)"
+	@echo "  make religar | pausar | remover-tudo   (TODO: Fase 5 e 7)"
 
 venv: $(VENV)/.instalado
 
@@ -49,8 +55,26 @@ ingestao: venv
 	done
 	$(PY) -m ingestao.resumir_anos
 
+# ---- Fase 3: stack de dados (guia: docs/aws/01-stack-de-dados.md) ----
+# Os alvos que usam a AWS leem os nomes dos recursos de .env.local, que o
+# implantar grava. "set -a" exporta cada variável lida para o Python.
+CARREGAR_ENV := set -a && . ./.env.local && set +a
+
 implantar:
-	@echo "TODO (Fase 3): implantar a stack de dados por script." && exit 1
+	bash scripts/implantar_dados.sh
+
+remover-dados:
+	bash scripts/remover_dados.sh
+
+enviar-dados: venv
+	$(CARREGAR_ENV) && $(PY) -m ingestao.enviar_para_s3
+
+teste-fumaca:
+	bash scripts/teste_fumaca_learner_lab.sh
+
+# --no-access-log: a própria API escreve uma linha JSON por requisição (RF-3.8).
+api: venv
+	$(CARREGAR_ENV) && $(PY) -m uvicorn servico_entrada.app:app --host 127.0.0.1 --port 8000 --no-access-log
 
 religar:
 	@echo "TODO (Fase 5): conferir credenciais, detectar o IP e recriar a stack de aplicação." && exit 1
