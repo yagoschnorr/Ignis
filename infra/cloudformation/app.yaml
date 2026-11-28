@@ -1,0 +1,424 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Ignis (queimadas-pa) - stack de aplicacao: VPC em 2 zonas, ALB, API e
+  trabalhadores em EC2 com Auto Scaling. Criada e removida a cada sessao do
+  Learner Lab. Nenhum recurso de IAM: as instancias usam o LabInstanceProfile.
+
+# Nome da stack: queimadas-app (interface I-5.1, docs/specs/fase-5-infra-aplicacao.md).
+# Implantar sem o make (guia docs/aws/03-stack-de-aplicacao.md):
+#   aws cloudformation deploy --stack-name queimadas-app \
+#     --template-file infra/cloudformation/app.yaml \
+#     --parameter-overrides ArtefatoVersao=<sha> AdminCidr=<ip>/32
+# Depende da stack queimadas-dados (importa as saidas dela).
+
+Parameters:
+  ArtefatoVersao:
+    Type: String
+    AllowedPattern: "^[0-9a-f]{7}$"
+    Description: sha curto do commit empacotado (ultima linha do scripts/publicar_artefato.sh)
+  AdminCidr:
+    Type: String
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/32$"
+    Description: IP publico da equipe (a.b.c.d/32), unico que pode abrir a porta 22
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    # Ubuntu 24.04, aceito pelo Learner Lab no teste de fumaca (D-3.11).
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  TipoApi:
+    Type: String
+    Default: t3.micro
+  TipoTrabalhador:
+    Type: String
+    Default: t3.small
+  CreditosCpu:
+    Type: String
+    Default: standard
+    AllowedValues: [standard, unlimited]
+    Description: modo de creditos de CPU das T3 (ponto em aberto da Fase 6)
+
+Resources:
+
+  # =================================================================== Rede
+  # VPC propria, com 2 sub-redes PUBLICAS (uma por zona). Sem NAT Gateway: ele
+  # cobra por hora; as instancias saem para a internet (S3, SQS, DynamoDB, apt,
+  # pip) pelo Internet Gateway, com IP publico. Quem pode ENTRAR nelas e
+  # controlado pelos security groups.
+
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - { Key: Name, Value: queimadas-vpc }
+        - { Key: projeto, Value: queimadas }
+
+  SubRedeA:
+    Type: AWS::EC2::Subnet
+    # As zonas sao fixas de proposito (spec da Fase 5, CA-5.2): o teste de falha da
+    # Fase 6 derruba uma zona conhecida. O cfn-lint avisa (W3010) e o aviso e ignorado aqui.
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W3010]
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: us-east-1a
+      CidrBlock: 10.20.1.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - { Key: Name, Value: queimadas-us-east-1a }
+        - { Key: projeto, Value: queimadas }
+
+  SubRedeB:
+    Type: AWS::EC2::Subnet
+    # As zonas sao fixas de proposito (spec da Fase 5, CA-5.2): o teste de falha da
+    # Fase 6 derruba uma zona conhecida. O cfn-lint avisa (W3010) e o aviso e ignorado aqui.
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W3010]
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: us-east-1b
+      CidrBlock: 10.20.2.0/24
+      MapPublicIpOnLaunch: true
+      Tags:
+        - { Key: Name, Value: queimadas-us-east-1b }
+        - { Key: projeto, Value: queimadas }
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - { Key: Name, Value: queimadas-igw }
+        - { Key: projeto, Value: queimadas }
+
+  LigacaoInternetGateway:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  TabelaDeRotas:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - { Key: Name, Value: queimadas-rotas-publicas }
+        - { Key: projeto, Value: queimadas }
+
+  # Tudo que nao e da VPC vai para a internet pelo Internet Gateway.
+  RotaParaInternet:
+    Type: AWS::EC2::Route
+    DependsOn: LigacaoInternetGateway
+    Properties:
+      RouteTableId: !Ref TabelaDeRotas
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  RotasSubRedeA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubRedeA
+      RouteTableId: !Ref TabelaDeRotas
+
+  RotasSubRedeB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref SubRedeB
+      RouteTableId: !Ref TabelaDeRotas
+
+  # ======================================================== Security groups
+  # Regras de ENTRADA (saida liberada, para alcancar os servicos da AWS).
+
+  # ALB: aberto na porta 80 para qualquer um (e o endereco publico do sistema).
+  SgAlb:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: queimadas - ALB, porta 80 aberta
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: HTTP publico }
+      Tags:
+        - { Key: Name, Value: queimadas-sg-alb }
+        - { Key: projeto, Value: queimadas }
+
+  # API: a porta 8000 so aceita o ALB; a 22 (SSH) so o IP da equipe.
+  SgApi:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: queimadas - API, 8000 so do ALB, 22 so da equipe
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 8000, ToPort: 8000, SourceSecurityGroupId: !Ref SgAlb, Description: so o ALB }
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref AdminCidr, Description: SSH da equipe }
+      Tags:
+        - { Key: Name, Value: queimadas-sg-api }
+        - { Key: projeto, Value: queimadas }
+
+  # Trabalhadores: ninguem entra (eles buscam trabalho na fila); so SSH da equipe.
+  SgTrabalhador:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: queimadas - trabalhadores, so 22 da equipe
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref AdminCidr, Description: SSH da equipe }
+      Tags:
+        - { Key: Name, Value: queimadas-sg-trabalhador }
+        - { Key: projeto, Value: queimadas }
+
+  # ==================================================================== ALB
+  Alb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    # Um ALB voltado para a internet so e criado se a VPC ja tem Internet Gateway.
+    DependsOn: LigacaoInternetGateway
+    Properties:
+      Name: queimadas-alb
+      Scheme: internet-facing
+      Type: application
+      Subnets: [!Ref SubRedeA, !Ref SubRedeB]
+      SecurityGroups: [!Ref SgAlb]
+      Tags:
+        - { Key: projeto, Value: queimadas }
+
+  # As instancias da API, na porta 8000. O ALB pergunta /saude a cada 10 s:
+  # 2 respostas boas colocam a instancia no trafego, 2 ruins a tiram (C-8).
+  TargetGroupApi:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: queimadas-api
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 8000
+      TargetType: instance
+      HealthCheckPath: /saude
+      HealthCheckIntervalSeconds: 10
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher: { HttpCode: "200" }
+      TargetGroupAttributes:
+        # Instancia saindo: o ALB espera ate 30 s as requisicoes em andamento terminarem.
+        - { Key: deregistration_delay.timeout_seconds, Value: "30" }
+      Tags:
+        - { Key: projeto, Value: queimadas }
+
+  ListenerHttp:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Alb
+      Protocol: HTTP
+      Port: 80
+      DefaultActions:
+        - { Type: forward, TargetGroupArn: !Ref TargetGroupApi }
+
+  # ======================================================= Launch templates
+  # O user data de cada instancia e um "arranque" curto: o CloudFormation nao le
+  # os arquivos do repositorio e o Ubuntu da AMI nao traz a AWS CLI. Ele instala
+  # o Python e o boto3, baixa o artefato do S3 com o papel da instancia (sem
+  # credenciais) e executa o roteiro completo que veio dentro do pacote:
+  # infra/user-data/api.sh ou worker.sh (RF-5.3).
+  # Mudar ArtefatoVersao muda o user data, cria uma versao nova do launch
+  # template e dispara a troca gradual das instancias (rolling update).
+
+  ModeloApi:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: queimadas-api
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref TipoApi
+        IamInstanceProfile: { Name: LabInstanceProfile }
+        KeyName: vockey
+        SecurityGroupIds: [!Ref SgApi]
+        CreditSpecification: { CpuCredits: !Ref CreditosCpu }
+        # IMDSv2 obrigatorio: os metadados so respondem com token de sessao (R8).
+        MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: queimadas-api }
+              - { Key: projeto, Value: queimadas }
+              - { Key: papel, Value: api }
+          - ResourceType: volume
+            Tags:
+              - { Key: projeto, Value: queimadas }
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              # Arranque da instancia da API (Ignis). O roteiro completo e infra/user-data/api.sh,
+              # que vem dentro do artefato app-${ArtefatoVersao}.tar.gz.
+              set -euo pipefail
+              exec > >(tee -a /var/log/queimadas-instalacao.log) 2>&1
+              export PAPEL=api
+              export ARTEFATO_VERSAO=${ArtefatoVersao}
+              export BUCKET_ARTEFATOS=${BucketArtefatos}
+              export BUCKET_PROCESSAMENTO=${BucketProcessamento}
+              export TABELA_PEDIDOS=${TabelaPedidos}
+              export TABELA_RESULTADOS=${TabelaResultados}
+              export TABELA_TRABALHADORES=${TabelaTrabalhadores}
+              export FILA_TAREFAS_URL=${FilaTarefasUrl}
+              export FILA_EVENTOS_URL=${FilaEventosUrl}
+              export DEBIAN_FRONTEND=noninteractive
+              # apt com tentativas e espera pelo lock (o cloud-init pode estar usando o apt).
+              apt-get -o Acquire::Retries=4 -o DPkg::Lock::Timeout=300 update -q
+              apt-get -o Acquire::Retries=4 -o DPkg::Lock::Timeout=300 install -y -q python3-venv
+              python3 -m venv /opt/queimadas/.venv
+              /opt/queimadas/.venv/bin/pip install -q --retries 4 --timeout 60 boto3==1.44.12
+              /opt/queimadas/.venv/bin/python - <<'BAIXAR'
+              import os, tarfile, boto3
+              from botocore.config import Config
+              # Prazo e tentativas (C-8): conexao 10 s, leitura 60 s, 4 chamadas no total.
+              s3 = boto3.client("s3", region_name="us-east-1", config=Config(
+                  connect_timeout=10, read_timeout=60,
+                  retries={"mode": "standard", "total_max_attempts": 4}))
+              chave = f"app-{os.environ['ARTEFATO_VERSAO']}.tar.gz"
+              s3.download_file(os.environ["BUCKET_ARTEFATOS"], chave, "/tmp/" + chave)
+              with tarfile.open("/tmp/" + chave) as pacote:
+                  pacote.extractall("/opt/queimadas", filter="data")
+              BAIXAR
+              exec bash /opt/queimadas/infra/user-data/api.sh
+            - BucketArtefatos: !ImportValue queimadas-dados-BucketArtefatos
+              BucketProcessamento: !ImportValue queimadas-dados-BucketProcessamento
+              TabelaPedidos: !ImportValue queimadas-dados-TabelaPedidos
+              TabelaResultados: !ImportValue queimadas-dados-TabelaResultados
+              TabelaTrabalhadores: !ImportValue queimadas-dados-TabelaTrabalhadores
+              FilaTarefasUrl: !ImportValue queimadas-dados-FilaTarefasUrl
+              FilaEventosUrl: !ImportValue queimadas-dados-FilaEventosUrl
+
+  ModeloTrabalhador:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: queimadas-trabalhador
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref TipoTrabalhador
+        IamInstanceProfile: { Name: LabInstanceProfile }
+        KeyName: vockey
+        SecurityGroupIds: [!Ref SgTrabalhador]
+        CreditSpecification: { CpuCredits: !Ref CreditosCpu }
+        MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled, HttpPutResponseHopLimit: 1 }
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: queimadas-trabalhador }
+              - { Key: projeto, Value: queimadas }
+              - { Key: papel, Value: trabalhador }
+          - ResourceType: volume
+            Tags:
+              - { Key: projeto, Value: queimadas }
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/bin/bash
+              # Arranque do trabalhador (Ignis). O roteiro completo e infra/user-data/worker.sh,
+              # que vem dentro do artefato app-${ArtefatoVersao}.tar.gz.
+              set -euo pipefail
+              exec > >(tee -a /var/log/queimadas-instalacao.log) 2>&1
+              export PAPEL=trabalhador
+              export ARTEFATO_VERSAO=${ArtefatoVersao}
+              export BUCKET_ARTEFATOS=${BucketArtefatos}
+              export BUCKET_PROCESSAMENTO=${BucketProcessamento}
+              export TABELA_PEDIDOS=${TabelaPedidos}
+              export TABELA_RESULTADOS=${TabelaResultados}
+              export TABELA_TRABALHADORES=${TabelaTrabalhadores}
+              export FILA_TAREFAS_URL=${FilaTarefasUrl}
+              export FILA_EVENTOS_URL=${FilaEventosUrl}
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get -o Acquire::Retries=4 -o DPkg::Lock::Timeout=300 update -q
+              apt-get -o Acquire::Retries=4 -o DPkg::Lock::Timeout=300 install -y -q python3-venv
+              python3 -m venv /opt/queimadas/.venv
+              /opt/queimadas/.venv/bin/pip install -q --retries 4 --timeout 60 boto3==1.44.12
+              /opt/queimadas/.venv/bin/python - <<'BAIXAR'
+              import os, tarfile, boto3
+              from botocore.config import Config
+              s3 = boto3.client("s3", region_name="us-east-1", config=Config(
+                  connect_timeout=10, read_timeout=60,
+                  retries={"mode": "standard", "total_max_attempts": 4}))
+              chave = f"app-{os.environ['ARTEFATO_VERSAO']}.tar.gz"
+              s3.download_file(os.environ["BUCKET_ARTEFATOS"], chave, "/tmp/" + chave)
+              with tarfile.open("/tmp/" + chave) as pacote:
+                  pacote.extractall("/opt/queimadas", filter="data")
+              BAIXAR
+              exec bash /opt/queimadas/infra/user-data/worker.sh
+            - BucketArtefatos: !ImportValue queimadas-dados-BucketArtefatos
+              BucketProcessamento: !ImportValue queimadas-dados-BucketProcessamento
+              TabelaPedidos: !ImportValue queimadas-dados-TabelaPedidos
+              TabelaResultados: !ImportValue queimadas-dados-TabelaResultados
+              TabelaTrabalhadores: !ImportValue queimadas-dados-TabelaTrabalhadores
+              FilaTarefasUrl: !ImportValue queimadas-dados-FilaTarefasUrl
+              FilaEventosUrl: !ImportValue queimadas-dados-FilaEventosUrl
+
+  # ===================================================== Auto Scaling groups
+  # Uma instancia de cada servico em cada zona. Se uma instancia morre, o ASG
+  # cria outra no lugar. A API usa o health check do ALB (instancia que nao
+  # responde /saude e trocada); os trabalhadores, o do EC2 (maquina ligada).
+
+  AsgApiGrupo:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: RotaParaInternet   # a instancia precisa de internet para instalar
+    Properties:
+      AutoScalingGroupName: queimadas-api
+      VPCZoneIdentifier: [!Ref SubRedeA, !Ref SubRedeB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeloApi
+        Version: !GetAtt ModeloApi.LatestVersionNumber
+      MinSize: "2"
+      MaxSize: "2"
+      DesiredCapacity: "2"
+      TargetGroupARNs: [!Ref TargetGroupApi]
+      HealthCheckType: ELB
+      # A instalacao leva alguns minutos: so depois disso o /saude conta.
+      HealthCheckGracePeriod: 300
+      Tags:
+        - { Key: projeto, Value: queimadas, PropagateAtLaunch: true }
+    UpdatePolicy:
+      # Artefato novo: troca uma instancia por vez, mantendo uma no ar.
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 1
+        MaxBatchSize: 1
+        PauseTime: PT5M
+
+  AsgTrabalhadoresGrupo:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: RotaParaInternet
+    Properties:
+      AutoScalingGroupName: queimadas-trabalhadores
+      VPCZoneIdentifier: [!Ref SubRedeA, !Ref SubRedeB]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref ModeloTrabalhador
+        Version: !GetAtt ModeloTrabalhador.LatestVersionNumber
+      MinSize: "2"
+      MaxSize: "4"
+      DesiredCapacity: "2"
+      HealthCheckType: EC2
+      HealthCheckGracePeriod: 300
+      Tags:
+        - { Key: projeto, Value: queimadas, PropagateAtLaunch: true }
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 1
+        MaxBatchSize: 1
+        PauseTime: PT3M
+
+# Saidas da interface I-5.3, exportadas como queimadas-app-<Saida>.
+Outputs:
+  UrlAlb:
+    Value: !Sub "http://${Alb.DNSName}"
+    Export: { Name: !Sub "${AWS::StackName}-UrlAlb" }
+  DnsAlb:
+    Value: !GetAtt Alb.DNSName
+    Export: { Name: !Sub "${AWS::StackName}-DnsAlb" }
+  AsgApi:
+    Value: !Ref AsgApiGrupo
+    Export: { Name: !Sub "${AWS::StackName}-AsgApi" }
+  AsgTrabalhadores:
+    Value: !Ref AsgTrabalhadoresGrupo
+    Export: { Name: !Sub "${AWS::StackName}-AsgTrabalhadores" }
+  TargetGroupArn:
+    Value: !Ref TargetGroupApi
+    Export: { Name: !Sub "${AWS::StackName}-TargetGroupArn" }

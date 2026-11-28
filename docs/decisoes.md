@@ -715,4 +715,66 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - não levar `node_modules`.
 
   As instâncias não precisam de Node (RF-4B5.4).
-- **Situação:** pendente para a Fase 5.
+- **Situação:** resolvida na Fase 5 (D-5.2): o `publicar_artefato.sh` gera o build e empacota `frontend/dist/`.
+
+---
+
+## Fase 5 — EC2, Auto Scaling e ALB
+
+### D-5.1 User data em duas partes: arranque no template, roteiro no artefato
+
+- **Decisão:** o `UserData` de cada launch template é um arranque curto:
+  1. instala o `python3-venv`;
+  2. cria `/opt/queimadas/.venv` com o boto3;
+  3. baixa `app-<versão>.tar.gz` do S3 com o papel da instância;
+  4. extrai o pacote em `/opt/queimadas`;
+  5. roda `infra/user-data/api.sh` ou `worker.sh`, que vêm **dentro** do pacote.
+
+  Os roteiros completos (IMDSv2, usuário `queimadas`, dependências, `/etc/queimadas.env`, systemd) ficam em arquivos `.sh` versionados.
+- **Por quê:**
+  - o CloudFormation não lê arquivos do repositório;
+  - o Ubuntu 24.04 da AMI não traz a AWS CLI.
+
+  Com o roteiro no pacote, ele passa pelo `shellcheck`, é lido como um script normal na arguição e muda junto com o código, com a mesma versão.
+- **Consequência:** o pacote (I-5.4) leva também `infra/user-data/`. Os nomes dos recursos chegam ao roteiro por variáveis exportadas pelo arranque (`!ImportValue` da stack de dados).
+- **Alternativas descartadas:**
+  - o roteiro inteiro dentro do `app.yaml`: duplicado nos dois launch templates, sem `shellcheck`, e com o risco de o `!Sub` trocar os `${…}` do bash;
+  - instalar a AWS CLI na instância (`snap` ou zip oficial): mais lento e mais uma dependência só para baixar um arquivo;
+  - `cfn-init`/metadados do CloudFormation: o Ubuntu não traz o `aws-cfn-bootstrap`.
+- **Situação:** proposta.
+
+### D-5.2 Artefato: versão = commit, recusa só pelo que vai no pacote
+
+- **Decisão:** `scripts/publicar_artefato.sh`:
+  - usa `git rev-parse --short=7 HEAD` como versão;
+  - recusa publicar se houver alteração não commitada **nas pastas empacotadas** (`comum/`, `servico_entrada/`, `servico_processamento/`, `infra/user-data/`, `frontend/`);
+  - não reenvia uma versão que já está no bucket (chave fixa, `head-object`);
+  - escreve tudo no stderr, menos a última linha `ARTEFATO_VERSAO=<sha>`.
+- **Por quê olhar só as pastas empacotadas:** o pacote precisa ser exatamente o commit do nome. Uma mudança em `docs/` não entra no pacote e não deve impedir uma implantação.
+- **Situação:** proposta.
+
+### D-5.3 Instâncias: usuário de sistema, `/opt/queimadas` e systemd
+
+- **Decisão:**
+  - os serviços rodam como o usuário de sistema `queimadas` (sem login, sem pasta pessoal), não como root;
+  - o código fica em `/opt/queimadas`, de posse do root (só leitura para o serviço). As escritas vão para `/tmp`: o cache por ETag em `/tmp/queimadas` (RF-4.6) e o cache de fontes do matplotlib, com `MPLCONFIGDIR=/tmp/matplotlib` (D-2.5);
+  - todos os serviços com `Restart=always`, `RestartSec=2` e `PYTHONUNBUFFERED=1`, para cada linha de log chegar na hora ao journald;
+  - `queimadas-worker` com `TimeoutStopSec=70`. O systemd manda `SIGTERM` para o supervisor e os consumidores (D-4.7), e eles têm até 60 s para terminar a tarefa (RF-4.1);
+  - `NUM_PROCESSOS` fica no padrão, `os.cpu_count()`, que dá 2 na t3.small.
+- **Prazo e tentativas (C-8) na instalação:**
+  - IMDSv2: `curl` com 2 s para conectar, 5 s no total e `--retry 4`, que espera 1, 2, 4 e 8 s entre as tentativas;
+  - `apt-get`: `Acquire::Retries=4` e espera pelo lock do cloud-init;
+  - `pip`: `--retries 4 --timeout 60`;
+  - download do S3: boto3 em modo `standard`, com 4 tentativas, 10 s para conectar e 60 s de leitura.
+- **Situação:** proposta.
+
+### D-5.4 Rede e Auto Scaling
+
+- **Decisão:**
+  - VPC `10.20.0.0/16`, com sub-redes `10.20.1.0/24` (`us-east-1a`) e `10.20.2.0/24` (`us-east-1b`), públicas e sem NAT;
+  - as zonas ficam fixas no template, porque a Fase 6 derruba uma zona conhecida. O aviso W3010 do `cfn-lint` ("zona escrita à mão") é ignorado só nas duas sub-redes, por `Metadata`, com o motivo no comentário;
+  - *rolling update* nos dois ASGs com `MaxBatchSize: 1` e `MinInstancesInService: 1`, e pausa de 5 min (API) e 3 min (trabalhadores) entre trocas;
+  - o ALB depende do Internet Gateway já ligado (`DependsOn`), porque um ALB voltado para a internet não é criado numa VPC sem gateway.
+- **Sem `CreationPolicy`/`cfn-signal`:** o Ubuntu não traz o `cfn-signal`. Por isso o `CREATE_COMPLETE` sai quando os ASGs existem, não quando as instâncias terminam de instalar (mais 3 a 5 minutos). O guia 03 avisa, e quem implanta confere `describe-target-health` e `/var/log/queimadas-pronto`. Para a 5B, o `make implantar` deve esperar os 2 alvos `healthy` antes de imprimir a URL.
+- **Alternativa descartada:** sinalizar com `aws cloudformation signal-resource`, o que exigiria a AWS CLI na instância (D-5.1).
+- **Situação:** proposta.
