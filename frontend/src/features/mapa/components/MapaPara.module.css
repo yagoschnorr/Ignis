@@ -11,6 +11,17 @@
   font-family: var(--font-sans);
 }
 
+/*
+ * Os pontos dos focos são desenhados num <canvas> que cobre o mapa inteiro,
+ * acima dos municípios. Mesmo com os pontos "não clicáveis", o elemento canvas
+ * receberia o clique e o hover, e o popup do município nunca abriria. Com
+ * pointer-events: none, o mouse atravessa o canvas e chega ao polígono
+ * (handoff 4.4: "os pontos não abrem popup próprio; o clique cai no município").
+ */
+.mapa :global(.leaflet-focos-pane canvas) {
+  pointer-events: none;
+}
+
 /* ---- Atribuição e escala (handoff 2.12 e 4.5) ---- */
 .mapa :global(.leaflet-control-attribution) {
   background: var(--atribuicao-bg);

@@ -497,11 +497,15 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 
 - **Cores pelos tokens:** o Leaflet recebe as cores como texto. Para não repetir `#fff1a8` no código (RG-4B.2), `lerToken("--map-c1")` lê o valor do `tokens.css` carregado na página.
 - **Pontos dos focos:** `L.circleMarker` num `L.canvas()` próprio, no pane `focos` e sem clique, para o clique cair no município de baixo. O raio muda com o zoom, como no handoff 4.4.
+  - **Erro encontrado na conferência:** o clique e o hover não chegavam aos municípios, então o popup não abria.
+  - **Causa:** o elemento `<canvas>` cobre o mapa inteiro, acima do pane dos municípios, e recebe os eventos do mouse mesmo com os pontos marcados como não interativos.
+  - **Correção:** `pointer-events: none` no canvas do pane `focos` (`MapaPara.module.css`).
 - **Zoom fracionado:** `zoomSnap` de 0,25, para o Pará preencher a área livre ao enquadrar com o painel aberto ou fechado.
 - **Popup:**
   - abre no ponto clicado, e não no centroide, que pode cair fora de um município côncavo (o handoff sugere `polylabel`, uma dependência a mais);
   - mostra nome, código IBGE, total, classe, posição no ranking e o crédito;
   - "Ver detalhes" só aparece quando o `app/` passa o `onVerDetalhes` (4B.4);
+  - **Erro encontrado na conferência:** num município do norte, o popup abria atrás da barra superior e ficava cortado. O Leaflet desloca o mapa para mostrar o popup inteiro, mas só considera as bordas do mapa, que ocupa a tela toda. Agora o popup recebe a área livre (`autoPanPaddingTopLeft` e `autoPanPaddingBottomRight`): abaixo da barra, à direita do trilho ou do painel, longe dos controles e da legenda, com 12 px de folga (handoff 2.13). Se o popup não cabe, o mapa desliza até caber;
   - o gráfico mensal entra com o detalhe do município (4B.4).
 - **Esc:** o mapa trata o Esc antes do `app/` (fase de captura) e marca o evento. A ordem do handoff 7.2 fica: primeiro o popup, depois o menu de camadas, depois o painel.
 - **"Atualizado há N min":** calculado de `gerado_em`, a hora em que a API leu o mapa público. O `concluido_em` aparece no cartão como período do relatório. O mapa público é lido de novo a cada 60 s e os GeoJSON só são baixados de novo quando o pedido publicado muda.
@@ -513,4 +517,4 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 - **Diferenças vistas:**
   - com os dados reais, os pontos cobrem boa parte do sul do Pará, enquanto as telas usam poucos pontos fictícios;
   - o fundo cinza-claro da Esri traz os nomes de países ("BRAZIL", "FRENCH GUIANA").
-- **Pendente para a equipe:** conferir com a stack real depois de `make implantar` (CORS) e de um pedido novo (CA-4B2.2, CA-4B2.3 e CA-4B2.5).
+- **Conferência com a stack real (2026-11-28):** depois do `make implantar` (CORS no bucket) e de um pedido de 2024 (`#df94…`), o front em `npm run dev` carregou o mapa público e os dois GeoJSON direto do S3 pelo link pré-assinado. O mapa mostra o coroplético e os pontos, e o cartão traz 56.068 focos e 141 de 144 municípios com focos. Se o CORS do bucket não funcionasse, o navegador bloquearia os GeoJSON e o mapa ficaria só com a malha estática.

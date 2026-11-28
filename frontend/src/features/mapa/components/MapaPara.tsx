@@ -61,6 +61,9 @@ const FUNDOS = {
 
 const AVISO_SATELITE = "O satélite não carregou. Voltamos ao mapa claro.";
 
+// Folga entre o popup e o que está por cima do mapa (handoff 2.13: 12 px).
+const FOLGA_POPUP = 12;
+
 interface Props {
   /** Relatório concluído (coroplético e pontos). null: só a malha estática. */
   dados: DadosDoMapa | null;
@@ -298,6 +301,18 @@ export function MapaPara({
             closeButton={false}
             className={estilos.popup}
             offset={[0, -12]}
+            // O mapa ocupa a tela inteira, mas a barra superior, o trilho (ou o painel),
+            // os controles e a legenda ficam por cima dele. Sem esta folga, o Leaflet
+            // acharia que um popup atrás da barra está visível e não deslocaria o mapa.
+            autoPan
+            autoPanPaddingTopLeft={[
+              FOLGAS[painel].topoEsquerda[0] + FOLGA_POPUP,
+              FOLGAS[painel].topoEsquerda[1] + FOLGA_POPUP,
+            ]}
+            autoPanPaddingBottomRight={[
+              FOLGAS[painel].baixoDireita[0] + FOLGA_POPUP,
+              FOLGAS[painel].baixoDireita[1] + FOLGA_POPUP,
+            ]}
             eventHandlers={{ remove: () => setSelecionado(null) }}
           >
             <PopupMunicipio
