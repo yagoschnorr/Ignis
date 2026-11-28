@@ -250,3 +250,75 @@ Medido nesta máquina (AMD Ryzen 5 5600X, 12 CPUs lógicas; o t3.small é mais l
   - **Fase 4:** uma tarefa grande pode passar de 30 s no EC2 (São Félix do Xingu leva 11,8 s com 5 anos nesta máquina). Por isso a renovação da visibilidade da mensagem a cada 10 s (C-4) é obrigatória, e não um detalhe.
   - **Fase 6:** medir com 1 ano (carga mínima) e com o período da demonstração.
 - **Situação:** confirmada pela equipe.
+
+---
+
+## Fase 3 — Stack de dados na AWS e serviço de entrada
+
+### D-3.1 Nomes fixos dos recursos
+
+- **Decisão:** stack `queimadas-dados`. Tabelas `queimadas-pedidos`, `queimadas-resultados` e `queimadas-trabalhadores`; filas `queimadas-tarefas`, `queimadas-eventos` e as DLQs `-dlq`; buckets `queimadas-processamento-<AccountId>` e `queimadas-artefatos-<AccountId>`.
+- **Por quê:** fica fácil achar cada recurso no console durante a demonstração. O número da conta torna o nome do bucket único no mundo. Os serviços não usam esses nomes direto: leem das variáveis de C-7, que o `implantar_dados.sh` grava em `.env.local` a partir das saídas da stack.
+- **Alternativa descartada:** nomes gerados pelo CloudFormation (`queimadas-dados-TabelaPedidos-1A2B3C`). Garantem unicidade, mas são difíceis de reconhecer no console.
+- **Situação:** proposta.
+
+### D-3.2 A API lê a malha do S3 (RF-3.6)
+
+- **Decisão:** ao iniciar, a API lê `s3://<BUCKET_PROCESSAMENTO>/dados/malha/municipios_pa.geojson` (chave de C-5) e tira dele os 144 códigos. Se o arquivo faltar ou não tiver 144 códigos `15xxxxx`, a API não sobe.
+- **Por quê:** a spec citava `dados/malha/municipios_pa.geojson`, mas a Fase 1 grava o arquivo local em `dados/processados/`. Lendo do S3, a API funciona igual no computador da equipe e no EC2, onde o pacote do código (Fase 5) não leva a pasta `dados/`.
+- **Contrato alterado:** C-1 (a entrada passa a ler `dados/malha/` no S3) e RF-3.6. Também a tabela "Dados e consistência" da seção 2 do plano.
+- **Alternativa descartada:** ler o arquivo local `dados/processados/municipios_pa.geojson`. No EC2, o user data teria que baixar o arquivo antes de subir a API.
+- **Situação:** confirmada pela equipe.
+
+### D-3.3 Cliente de baixo nível do DynamoDB na API
+
+- **Decisão:** a API usa `cliente("dynamodb")` com `TypeSerializer`/`TypeDeserializer`, e não `recurso("dynamodb").Table(...)`.
+- **Por quê:** a FastAPI roda cada endpoint `def` numa thread. O cliente do boto3 pode ser usado por várias threads ao mesmo tempo; o `resource` não pode (documentação do boto3).
+- **Situação:** proposta.
+
+### D-3.4 Validação do corpo e códigos de erro novos
+
+- **Decisão:** o corpo do POST é validado à mão em `pedidos.py`, não por um modelo do pydantic, para devolver os códigos de C-6.1 (`periodo_invalido`, `satelite_invalido`). Datas só no formato `AAAA-MM-DD` (o `date.fromisoformat` sozinho aceitaria `20240101`). Todos os anos do período precisam estar em `ANOS_DISPONIVEIS`, não só os das pontas.
+- **Códigos acrescentados em C-6** (antes caíam no formato padrão da FastAPI): `corpo_invalido`, `parametro_invalido`, `rota_nao_encontrada`, `metodo_nao_permitido` e `satelite_invalido`.
+- **CA-3.9 atualizado:** "período fora de 2024" virou "período fora dos anos carregados", porque desde a D-1.2 os anos são 2003 a 2025.
+- **Situação:** proposta.
+
+### D-3.5 Reenvio das entradas recusadas no `SendMessageBatch`
+
+- **Decisão:** cada lote de 10 tem até 4 envios no total. Entre eles, a espera é de 0,2 s, 0,4 s e 0,8 s, e cada reenvio leva só as entradas que voltaram em `Failed`. Entrada com `SenderFault=True` (erro na própria mensagem) não é repetida: a API responde 503 na hora. Isso fica por cima das tentativas que o botocore já faz em cada chamada (C-8).
+- **Situação:** proposta.
+
+### D-3.6 Publicação interrompida
+
+- **Como funciona (C-6.1):** se o SQS falhar depois do PutItem, o pedido fica com `tarefas_publicadas` falso e a API responde 503. Um POST repetido com a mesma chave **mais de 30 s depois** da criação publica as 144 tarefas de novo.
+- **Limite conhecido:** as tentativas do cliente CLI acabam em cerca de 5 s. Se o SQS cair no meio da publicação, as tarefas só saem quando alguém repetir o envio depois de 30 s (`enviar --chave <a mesma> ...`). A espera de 30 s existe para não publicar enquanto a requisição original ainda pode estar publicando. Mesmo publicada duas vezes, cada tarefa é processada uma vez só, porque o consumidor é idempotente (Fase 4).
+- **Situação:** proposta.
+
+### D-3.7 `QUEIMADAS_URL` lida pelo próprio cliente CLI
+
+- **Decisão:** o `cliente/queimadas_cli.py` lê `QUEIMADAS_URL` direto do ambiente. É a única variável lida fora de `comum/config.py` (C-7 atualizado).
+- **Por quê:** o cliente roda no computador do usuário, só com `httpx`, sem o restante do repositório. A configuração em `comum/config.py` é a dos serviços.
+- **Situação:** proposta.
+
+### D-3.8 Logs em JSON
+
+- **Decisão:** `comum/logs.py` escreve uma linha JSON por evento no stdout: `instante`, `nivel`, `evento` e os campos. A API grava uma linha por requisição (método, caminho, status, duração, `pedido_id`, `idempotency_key`) e roda com `--no-access-log`, porque o log de acesso do uvicorn não é JSON. Nenhum outro cabeçalho vai para o log.
+- **Uso na Fase 4:** os trabalhadores usam o mesmo módulo.
+- **Situação:** proposta.
+
+### D-3.9 Prazos e tentativas nos scripts da AWS CLI
+
+- **Decisão:** `scripts/aws_comum.sh` fixa a região `us-east-1`, liga o modo `standard` da CLI com `AWS_MAX_ATTEMPTS=4` e passa `--cli-connect-timeout 10 --cli-read-timeout 60` em toda chamada (C-8). Os três scripts carregam esse arquivo.
+- **Situação:** proposta.
+
+### D-3.10 Quem roda os scripts que criam recursos
+
+- **Decisão:** o Claude Code escreve os scripts, mas não os executa. Quem roda `implantar_dados.sh`, `enviar_para_s3.py`, `teste_fumaca_learner_lab.sh` e `remover_dados.sh` é o integrante com o Learner Lab ligado, que cola as saídas no pull request como prova.
+- **Situação:** confirmada pela equipe.
+
+### D-3.11 Resultado do teste de fumaça (CA-3.3)
+
+- **Resultado (2026-11-27, 23:52 UTC):** o Learner Lab **aceitou a AMI do Ubuntu 24.04** (`ami-0a951420c495183dc`, pelo parâmetro público do SSM) numa **t3.micro** com o perfil **`LabInstanceProfile`** e IMDSv2 obrigatório. O agente do **Session Manager ficou `Online`** e a instância foi encerrada pelo próprio script: a listagem final de instâncias do teste veio vazia. O plano B (Amazon Linux 2023) não foi necessário.
+- **Efeito para a Fase 5:** as instâncias usam Ubuntu 24.04 (Python 3.12 do sistema, D-0.1), com o id da AMI lido do mesmo parâmetro do SSM, nunca fixo no template. O acesso principal é o Session Manager.
+- **Prova:** `docs/medicoes/teste_fumaca_learner_lab.md`.
+- **Situação:** confirmada pelo teste.

@@ -1,0 +1,262 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Ignis (queimadas-pa) - stack de dados: 2 buckets S3, 3 tabelas DynamoDB e
+  2 filas SQS com DLQ. Fica de pe da Fase 3 ate depois da apresentacao.
+  Nenhum recurso de IAM: os servicos usam o papel LabRole do Learner Lab.
+
+# Implantar:  bash scripts/implantar_dados.sh   (nunca pelo console)
+# Remover:    bash scripts/remover_dados.sh
+# Contratos:  docs/specs/00-contratos.md (C-3 tabelas, C-4 filas, C-5 chaves do S3)
+
+Resources:
+
+  # ------------------------------------------------------------------ S3
+
+  # Focos e malha (dados/), resultados dos pedidos (resultados/) e mapa
+  # publico (publico/). O nome leva o numero da conta porque nome de bucket
+  # e unico no mundo inteiro.
+  BucketProcessamento:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "queimadas-processamento-${AWS::AccountId}"
+      # Ninguem acessa os arquivos pela internet: o usuario recebe links
+      # pre-assinados (validade de 900 s) gerados pela API.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      # SSE-S3: o S3 criptografa cada objeto com chave gerenciada por ele (AES-256).
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Desliga as ACLs: so as permissoes do papel LabRole valem.
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # Pacote do codigo (app-<git_sha>.tar.gz) que as instancias baixam na Fase 5.
+  BucketArtefatos:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "queimadas-artefatos-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # ------------------------------------------------------------ DynamoDB
+  # Sob demanda (PAY_PER_REQUEST): paga por leitura e escrita, nada por hora.
+  # So as chaves aparecem aqui; os outros atributos (C-3) nao precisam ser
+  # declarados no DynamoDB.
+
+  # Dono: servico de entrada.
+  TabelaPedidos:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: queimadas-pedidos
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pedido_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pedido_id
+          KeyType: HASH
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # Dono: servico de processamento. Uma linha por (pedido, municipio).
+  TabelaResultados:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: queimadas-resultados
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pedido_id
+          AttributeType: S
+        - AttributeName: cod_ibge
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pedido_id
+          KeyType: HASH
+        - AttributeName: cod_ibge
+          KeyType: RANGE
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # Dono: servico de processamento. Heartbeat de cada instancia.
+  TabelaTrabalhadores:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: queimadas-trabalhadores
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: instancia_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: instancia_id
+          KeyType: HASH
+      # O DynamoDB apaga sozinho o item quando a hora em expira_em (epoca Unix)
+      # passa. O atraso pode ser de minutos a horas, por isso quem le confere
+      # tambem atualizado_em (C-3).
+      TimeToLiveSpecification:
+        AttributeName: expira_em
+        Enabled: true
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # ----------------------------------------------------------------- SQS
+  # Filas Standard: entrega "pelo menos uma vez"; os consumidores sao
+  # idempotentes. As DLQs guardam por 4 dias (345600 s) as mensagens que
+  # falharam 5 vezes, como prova.
+
+  FilaTarefasDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: queimadas-tarefas-dlq
+      MessageRetentionPeriod: 345600
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # Entrada e processamento publicam; processamento consome (C-4).
+  FilaTarefas:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: queimadas-tarefas
+      # Depois de recebida, a mensagem fica invisivel por 30 s. O trabalhador
+      # renova esse prazo a cada 10 s enquanto processa; se a instancia cair,
+      # a mensagem reaparece e outro trabalhador a termina (R5).
+      VisibilityTimeout: 30
+      # Long polling: ReceiveMessage espera ate 20 s por uma mensagem, em vez
+      # de responder vazio na hora (menos chamadas, menos custo).
+      ReceiveMessageWaitTimeSeconds: 20
+      MessageRetentionPeriod: 345600
+      # No 6o recebimento (5 falhas), a mensagem vai para a DLQ.
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt FilaTarefasDlq.Arn
+        maxReceiveCount: 5
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  FilaEventosDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: queimadas-eventos-dlq
+      MessageRetentionPeriod: 345600
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+  # Processamento publica; entrada consome (C-4).
+  FilaEventos:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: queimadas-eventos
+      VisibilityTimeout: 30
+      ReceiveMessageWaitTimeSeconds: 20
+      MessageRetentionPeriod: 345600
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt FilaEventosDlq.Arn
+        maxReceiveCount: 5
+      Tags:
+        - Key: projeto
+          Value: queimadas
+
+# Saidas exportadas: a stack de aplicacao (Fase 5) le estes valores com
+# Fn::ImportValue, e scripts/implantar_dados.sh grava os nomes em .env.local.
+Outputs:
+  BucketProcessamento:
+    Value: !Ref BucketProcessamento
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketProcessamento"
+  BucketProcessamentoArn:
+    Value: !GetAtt BucketProcessamento.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketProcessamentoArn"
+  BucketArtefatos:
+    Value: !Ref BucketArtefatos
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketArtefatos"
+  BucketArtefatosArn:
+    Value: !GetAtt BucketArtefatos.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-BucketArtefatosArn"
+
+  TabelaPedidos:
+    Value: !Ref TabelaPedidos
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaPedidos"
+  TabelaPedidosArn:
+    Value: !GetAtt TabelaPedidos.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaPedidosArn"
+  TabelaResultados:
+    Value: !Ref TabelaResultados
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaResultados"
+  TabelaResultadosArn:
+    Value: !GetAtt TabelaResultados.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaResultadosArn"
+  TabelaTrabalhadores:
+    Value: !Ref TabelaTrabalhadores
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaTrabalhadores"
+  TabelaTrabalhadoresArn:
+    Value: !GetAtt TabelaTrabalhadores.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-TabelaTrabalhadoresArn"
+
+  # Em AWS::SQS::Queue, !Ref devolve a URL da fila.
+  FilaTarefasUrl:
+    Value: !Ref FilaTarefas
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaTarefasUrl"
+  FilaTarefasArn:
+    Value: !GetAtt FilaTarefas.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaTarefasArn"
+  FilaTarefasDlqUrl:
+    Value: !Ref FilaTarefasDlq
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaTarefasDlqUrl"
+  FilaTarefasDlqArn:
+    Value: !GetAtt FilaTarefasDlq.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaTarefasDlqArn"
+  FilaEventosUrl:
+    Value: !Ref FilaEventos
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaEventosUrl"
+  FilaEventosArn:
+    Value: !GetAtt FilaEventos.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaEventosArn"
+  FilaEventosDlqUrl:
+    Value: !Ref FilaEventosDlq
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaEventosDlqUrl"
+  FilaEventosDlqArn:
+    Value: !GetAtt FilaEventosDlq.Arn
+    Export:
+      Name: !Sub "${AWS::StackName}-FilaEventosDlqArn"

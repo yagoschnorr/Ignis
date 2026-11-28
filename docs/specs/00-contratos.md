@@ -18,7 +18,7 @@ Convenções gerais:
 | Tabela `pedidos` | Serviço de entrada | Ninguém | |
 | Tabela `resultados` | Serviço de processamento | Ninguém | |
 | Tabela `trabalhadores` | Serviço de processamento | Scripts de operação (`status.sh`, `teste_falha.sh`) | Scripts não são serviço |
-| S3 `dados/` | Script de ingestão | Processamento | Não muda depois da carga |
+| S3 `dados/` | Script de ingestão | Processamento; entrada só lê `dados/malha/municipios_pa.geojson`, uma vez ao iniciar (RF-3.6, D-3.2) | Não muda depois da carga |
 | S3 `resultados/<pedido_id>/` | Processamento | Entrada, só nas chaves recebidas no evento `pedido_consolidado`; usuário por link pré-assinado | Artefato publicado |
 | S3 `publico/` | Processamento | Entrada (`GET /mapa-publico`) | Artefato publicado |
 | Fila `tarefas` | Entrada e processamento enviam | Processamento consome | |
@@ -169,6 +169,15 @@ Base: `http://<DNS do ALB>` (porta 80) na AWS e `http://localhost:8000` local. E
 
 O tratador padrão de erro de validação da FastAPI é substituído para seguir esse formato.
 
+Códigos que valem para qualquer endpoint (os específicos estão em cada seção):
+
+| Situação | Resposta |
+| --- | --- |
+| Corpo que não é JSON ou não é um objeto | 422 `corpo_invalido` |
+| Parâmetro de consulta fora do permitido (ex.: `limite=0`) | 422 `parametro_invalido` |
+| Rota inexistente / método não aceito na rota | 404 `rota_nao_encontrada` / 405 `metodo_nao_permitido` |
+| DynamoDB, S3 ou SQS indisponível depois das tentativas | 503 `dependencia_indisponivel` |
+
 ### C-6.1 `POST /relatorios`
 
 Cabeçalho obrigatório `Idempotency-Key`: 1 a 128 caracteres de `[A-Za-z0-9_-]`. Corpo:
@@ -177,7 +186,7 @@ Cabeçalho obrigatório `Idempotency-Key`: 1 a 128 caracteres de `[A-Za-z0-9_-]`
 { "data_inicio": "2024-01-01", "data_fim": "2024-12-31", "satelite": "referencia" }
 ```
 
-`satelite` é opcional (padrão `referencia`; outro valor → 422). Corpo canônico para o hash: JSON com as três chaves, ordenadas, sem espaços.
+`satelite` é opcional (padrão `referencia`; outro valor → 422 `satelite_invalido`). Corpo canônico para o hash: JSON com as três chaves, ordenadas, sem espaços.
 
 | Situação | Resposta |
 | --- | --- |
@@ -279,7 +288,7 @@ Serve `frontend/dist` (4B.5). Rotas desconhecidas fora de `/relatorios`, `/mapa-
 
 ## C-7. Variáveis de ambiente
 
-Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/etc/queimadas.env`; localmente, em `.env.local` (fora do Git).
+Lidas só em `comum/config.py` (exceção: `QUEIMADAS_URL`, do cliente CLI). Nenhuma contém credencial. Na AWS ficam em `/etc/queimadas.env`; localmente, em `.env.local` (fora do Git).
 
 | Variável | Padrão local | Uso |
 | --- | --- | --- |
@@ -299,6 +308,7 @@ Lidas só em `comum/config.py`. Nenhuma contém credencial. Na AWS ficam em `/et
 | `TIMEOUT_CONEXAO_S` / `TIMEOUT_LEITURA_S` | `2` / `5` | Clientes boto3 |
 | `MAX_TENTATIVAS` | `4` | Total de chamadas, incluindo a primeira (`total_max_attempts` do botocore, D-0.6) |
 | `INSTANCIA_ID`, `AZ` | do IMDSv2, ou `local-…` / `local` | |
+| `QUEIMADAS_URL` | `http://localhost:8000` | Só do cliente CLI (RF-3.9), que roda no computador do usuário e não importa `comum/`: é a única variável lida fora de `comum/config.py` (D-3.7) |
 
 ## C-8. Prazos e tentativas
 
