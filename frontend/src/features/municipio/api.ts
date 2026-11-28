@@ -1,3 +1,3 @@
-// Chamadas à API da feature "municipio" (subfase 4B.4).
-// Toda chamada usa requisitar() de "@/shared/api" (prazo, tentativas e Idempotency-Key de C-8).
+// A feature "municipio" não chama a API: o detalhe usa o resultado do pedido
+// (C-6.3), que o app/ já carregou na feature "resultado".
 export {};

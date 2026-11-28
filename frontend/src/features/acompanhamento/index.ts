@@ -1,9 +1,7 @@
 // Feature "acompanhamento" (4B.3): progresso, cartões de zona e consulta periódica (telas 3 e 4).
 // ÚNICA porta de entrada da feature (RG-4B.1).
 export {
-  idCurto,
   PainelAcompanhamento,
-  tituloDoPeriodo,
   zonasPausandoOPedido,
   zonasSemResposta,
 } from "./components/PainelAcompanhamento";

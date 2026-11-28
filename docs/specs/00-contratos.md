@@ -236,7 +236,7 @@ Leitura forte. 404 `pedido_nao_encontrado` se não existir.
 }
 ```
 
-`municipios` em ordem decrescente de `total_focos`. Links pré-assinados de 900 s.
+`municipios` em ordem decrescente de `total_focos`. Links pré-assinados de 900 s. Os links de download levam `response-content-disposition` (4B.4), e o navegador baixa com os nomes do handoff: `ignis-<id curto>-<início>-<fim>.csv`, `ignis-<id curto>-para.png`, `ignis-<id curto>-resumo.json` e `ignis-<id curto>-<cod_ibge>.png`.
 
 ### C-6.4 `resumo.json` (gravado pela consolidação)
 

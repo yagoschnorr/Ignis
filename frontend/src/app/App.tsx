@@ -3,19 +3,21 @@
  * e o mapa do Pará por baixo de tudo.
  *
  * app/ é o ÚNICO lugar que liga uma feature à outra (RG-4B.1):
- * - novo-relatorio cria o pedido -> app/ abre o acompanhamento (rota #/pedidos/<id>);
+ * - novo-relatorio cria o pedido -> app/ abre o acompanhamento (#/pedidos/<id>);
  * - acompanhamento lê o pedido -> app/ passa os municípios concluídos ao mapa;
- * - pedido CONCLUIDO -> app/ mostra o mapa do pedido (useMapaDoPedido).
+ * - pedido CONCLUIDO -> resultado (tela 5) e o mapa do pedido;
+ * - ranking, tabela e popup do mapa ("Ver detalhes") -> municipio (tela 6);
+ * - historico -> abre o pedido clicado.
  */
 import { Activity, Clock, Info, Map as IconeMapa, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
-  idCurto,
   PainelAcompanhamento,
   useAcompanhamento,
   zonasPausandoOPedido,
   type Pedido,
 } from "@/features/acompanhamento";
+import { PainelHistorico } from "@/features/historico";
 import {
   CartaoMapaPublico,
   MapaPara,
@@ -23,17 +25,20 @@ import {
   useMapaPublico,
   type SituacaoPainel,
 } from "@/features/mapa";
-import { PainelNovoRelatorio } from "@/features/novo-relatorio";
+import { PainelMunicipio } from "@/features/municipio";
+import { criarPedidoComChaveNova, PainelNovoRelatorio } from "@/features/novo-relatorio";
+import { PainelResultado, posicaoNoRanking, useResultado } from "@/features/resultado";
 import {
   Aviso,
   AvisoAtualizacao,
+  CreditoDados,
   idDoItemDoTrilho,
   PainelLateral,
   SeloStatus,
   TrilhoIcones,
   type ItemTrilho,
 } from "@/shared/ui";
-import { formatarDuracao, formatarPeriodo, useRelogio } from "@/shared/utils";
+import { formatarDuracao, formatarIdCurto, formatarPeriodo, useRelogio } from "@/shared/utils";
 import estilos from "./App.module.css";
 import { BarraSuperior } from "./BarraSuperior";
 import { codigoTecnico } from "./erros";
@@ -54,14 +59,9 @@ const SOBRE: ItemTrilho<IdTrilho> = {
   icone: Info,
 };
 
-// Painéis que ainda não têm feature (Histórico e Sobre entram na 4B.4).
-const PAINEIS_VAZIOS = {
-  historico: { eyebrow: "HISTÓRICO", titulo: "Pedidos", rotulo: "Histórico", largo: true },
-  sobre: { eyebrow: "SOBRE", titulo: "Sobre o Ignis", rotulo: "Sobre", largo: false },
-} as const;
-
 const CHAVE_ULTIMO_PEDIDO = "ignis.ultimoPedido";
 const RODANDO = ["RECEBIDO", "PROCESSANDO", "CONSOLIDANDO"];
+const TERMINADO = ["CONCLUIDO", "FALHOU"];
 
 function lerUltimoPedido(): string | null {
   try {
@@ -71,14 +71,16 @@ function lerUltimoPedido(): string | null {
   }
 }
 
+/** Item do trilho de cada tela. O detalhe do município fica com "Mapa" ativo (tela 6). */
 function idDoTrilho(rota: Rota): IdTrilho {
-  return rota.tela === "inicio" ? "mapa" : rota.tela;
+  if (rota.tela === "inicio" || rota.tela === "municipio") return "mapa";
+  return rota.tela;
 }
 
 /** Texto do pedido na barra superior (handoff 6, "Barra superior"). */
 function textoDoPedido(pedido: Pedido, pausado: boolean) {
   const { concluidos, total } = pedido.progresso;
-  const id = idCurto(pedido.pedido_id);
+  const id = formatarIdCurto(pedido.pedido_id);
   if (pedido.status === "CONCLUIDO") {
     const duracao = pedido.duracao_s !== null ? ` em ${formatarDuracao(pedido.duracao_s)}` : "";
     return `Pedido ${id} · ${total} de ${total}${duracao}`;
@@ -91,30 +93,34 @@ export function App() {
   const [rota, navegar] = useRota();
   const [recolhido, setRecolhido] = useState(false);
   const [ultimoPedido, setUltimoPedido] = useState<string | null>(lerUltimoPedido);
+  const [refazendo, setRefazendo] = useState(false);
+  const [enquadrar, setEnquadrar] = useState(0);
+  const [tentandoConexao, setTentandoConexao] = useState(false);
   const agora = useRelogio();
 
   // Pedido aberto pela URL (link colado, recarregar a página) também vira o "último pedido".
   // Ajuste de estado durante o render, o padrão do React para estado derivado de outro.
-  if (rota.tela === "pedido" && rota.pedidoId !== ultimoPedido) setUltimoPedido(rota.pedidoId);
+  const pedidoDaRota = rota.tela === "pedido" || rota.tela === "municipio" ? rota.pedidoId : null;
+  if (pedidoDaRota && pedidoDaRota !== ultimoPedido) setUltimoPedido(pedidoDaRota);
 
   // O pedido acompanhado: o da rota ou, fora dela, o último aberto (para o trilho e a barra).
-  const pedidoId = rota.tela === "pedido" ? rota.pedidoId : ultimoPedido;
+  const pedidoId = pedidoDaRota ?? ultimoPedido;
   const acompanhamento = useAcompanhamento(pedidoId);
   const pedido = acompanhamento.pedido;
+  const concluido = pedido?.status === "CONCLUIDO";
   const mapaPublico = useMapaPublico();
-  const mapaDoPedido = useMapaDoPedido(
-    rota.tela === "pedido" && pedido?.status === "CONCLUIDO" ? rota.pedidoId : null,
-  );
+  const mapaDoPedido = useMapaDoPedido(pedidoDaRota && concluido ? pedidoDaRota : null);
+  const resultado = useResultado(pedidoDaRota && concluido ? pedidoDaRota : null);
 
   // Guarda o último pedido no navegador, para o trilho lembrar depois de recarregar.
   useEffect(() => {
-    if (rota.tela !== "pedido") return;
+    if (!pedidoDaRota) return;
     try {
-      localStorage.setItem(CHAVE_ULTIMO_PEDIDO, rota.pedidoId);
+      localStorage.setItem(CHAVE_ULTIMO_PEDIDO, pedidoDaRota);
     } catch {
       // sem localStorage: segue sem lembrar
     }
-  }, [rota]);
+  }, [pedidoDaRota]);
 
   function abrir(id: IdTrilho) {
     const atual = idDoTrilho(rota);
@@ -136,20 +142,47 @@ export function App() {
     navegar({ tela: "pedido", pedidoId: id });
   }
 
+  function abrirMunicipio(idDoPedido: string, codIbge: string) {
+    setRecolhido(false);
+    navegar({ tela: "municipio", pedidoId: idDoPedido, codIbge });
+  }
+
+  // "Tentar de novo" de um pedido que FALHOU: pedido novo, mesmo período, chave nova (tela 5).
+  async function refazerPedido() {
+    if (!pedido || refazendo) return;
+    setRefazendo(true);
+    try {
+      const novo = await criarPedidoComChaveNova({
+        data_inicio: pedido.data_inicio,
+        data_fim: pedido.data_fim,
+      });
+      abrirPedido(novo.pedido_id);
+    } catch {
+      // O aviso de conexão da barra superior mostra o problema; o usuário tenta de novo.
+    } finally {
+      setRefazendo(false);
+    }
+  }
+
   const painelAtivo = rota.tela !== "inicio";
-  // Esc recolhe o painel e devolve o foco ao item do trilho (handoff 2.3 e 7.2).
-  // Se o mapa já usou o Esc (popup ou menu de camadas), ele chega aqui com defaultPrevented.
+  // Esc (handoff 7.2): no detalhe do município, volta ao ranking; nos outros
+  // painéis, recolhe e devolve o foco ao item do trilho. Se o mapa já usou o Esc
+  // (popup ou menu de camadas), ele chega aqui com defaultPrevented.
   useEffect(() => {
     if (!painelAtivo || recolhido) return;
     const item = idDoItemDoTrilho(idDoTrilho(rota));
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key !== "Escape" || evento.defaultPrevented) return;
+      if (rota.tela === "municipio") {
+        navegar({ tela: "pedido", pedidoId: rota.pedidoId });
+        return;
+      }
       setRecolhido(true);
       document.getElementById(item)?.focus();
     }
     document.addEventListener("keydown", aoTeclar);
     return () => document.removeEventListener("keydown", aoTeclar);
-  }, [painelAtivo, recolhido, rota]);
+  }, [painelAtivo, recolhido, rota, navegar]);
 
   function recolher() {
     setRecolhido(true);
@@ -162,11 +195,9 @@ export function App() {
     !painelAtivo || recolhido ? "fechado" : largo ? "largo" : "aberto";
 
   // ---- Pedido: estado para a barra, o trilho e o mapa ----
-  // Só pausa (selo, ponto vermelho, "pausado em") enquanto o pedido está em PROCESSANDO.
-  const semResposta = pedido ? zonasPausandoOPedido(pedido) : [];
+  const pausando = pedido ? zonasPausandoOPedido(pedido) : [];
   const pedidoRodando = pedido !== null && RODANDO.includes(pedido.status);
-  const pedidoComProblema =
-    pedido !== null && (pedido.status === "FALHOU" || semResposta.length > 0);
+  const pedidoComProblema = pedido !== null && (pedido.status === "FALHOU" || pausando.length > 0);
   const itens: ItemTrilho<IdTrilho>[] = ITENS_BASE.map((item) =>
     item.id === "pedido"
       ? {
@@ -176,21 +207,36 @@ export function App() {
       : item,
   );
 
+  // ---- Servidor fora (tela 8b): a barra superior mostra "Sem conexão" ----
+  const semConexao =
+    Boolean(mapaPublico.erro?.indisponivel) ||
+    (pedidoDaRota !== null && Boolean(acompanhamento.erro?.indisponivel)) ||
+    Boolean(resultado.erro?.indisponivel);
+  function tentarConexaoDeNovo() {
+    setTentandoConexao(true);
+    mapaPublico.atualizar();
+    if (resultado.erro) resultado.recarregar();
+    // O acompanhamento continua consultando sozinho a cada 2 s.
+    setTimeout(() => setTentandoConexao(false), 1500);
+  }
+
   // ---- O que o mapa mostra ----
-  const naTelaDoPedido = rota.tela === "pedido" && pedido !== null;
+  const naTelaDoPedido = pedidoDaRota !== null && pedido !== null;
   const { publico } = mapaPublico;
   let dadosDoMapa = mapaPublico.dados;
   let periodo = publico ? { inicio: publico.data_inicio, fim: publico.data_fim } : null;
   let andamento: Pedido["municipios"] | null = null;
   if (naTelaDoPedido && pedido) {
     periodo = { inicio: pedido.data_inicio, fim: pedido.data_fim };
-    if (pedido.status === "CONCLUIDO") {
+    if (concluido) {
       dadosDoMapa = mapaDoPedido.dados;
     } else {
       dadosDoMapa = null;
       andamento = pedido.municipios; // concluídos pela classe, os outros hachurados
     }
   }
+  // Pedido do popup "Ver detalhes": o da tela, ou o publicado no mapa público.
+  const pedidoDoMapa = naTelaDoPedido && concluido ? pedidoDaRota : (publico?.pedido_id ?? null);
 
   // ---- Barra superior ----
   let estadoDaBarra = null;
@@ -198,7 +244,7 @@ export function App() {
     estadoDaBarra = (
       <>
         <SeloStatus tipo={pedido.status} escuro />
-        <span className="tnum">{textoDoPedido(pedido, semResposta.length > 0)}</span>
+        <span className="tnum">{textoDoPedido(pedido, pausando.length > 0)}</span>
       </>
     );
   } else if (publico) {
@@ -216,6 +262,12 @@ export function App() {
   const acaoDaBarra =
     rota.tela === "novo" || (naTelaDoPedido && pedidoRodando) ? "historico" : "novo-relatorio";
 
+  // ---- Detalhe do município (tela 6) ----
+  const detalhe =
+    rota.tela === "municipio"
+      ? (resultado.resultado?.municipios.find((m) => m.cod_ibge === rota.codIbge) ?? null)
+      : null;
+
   const telaInicio = rota.tela === "inicio";
   const idadeSegundos = publico
     ? Math.max(0, (agora - new Date(publico.gerado_em).getTime()) / 1000)
@@ -232,6 +284,9 @@ export function App() {
         onNovoRelatorio={() => abrir("novo")}
         onHistorico={() => abrir("historico")}
         estado={estadoDaBarra}
+        semConexao={semConexao}
+        tentandoDeNovo={tentandoConexao}
+        onTentarDeNovo={tentarConexaoDeNovo}
       />
       <TrilhoIcones itens={itens} itemDoPe={SOBRE} ativo={idDoTrilho(rota)} onSelecionar={abrir} />
 
@@ -244,7 +299,8 @@ export function App() {
         />
       ) : null}
 
-      {rota.tela === "pedido" ? (
+      {/* Pedido: acompanhamento enquanto roda (telas 3 e 4); resultado quando termina (tela 5). */}
+      {rota.tela === "pedido" && !(pedido && TERMINADO.includes(pedido.status)) ? (
         <PainelAcompanhamento
           pedidoId={rota.pedidoId}
           situacao={acompanhamento}
@@ -254,14 +310,75 @@ export function App() {
         />
       ) : null}
 
-      {rota.tela === "historico" || rota.tela === "sobre" ? (
-        <PainelLateral
-          {...PAINEIS_VAZIOS[rota.tela]}
+      {rota.tela === "pedido" && pedido && TERMINADO.includes(pedido.status) ? (
+        <PainelResultado
+          pedido={pedido}
+          situacao={resultado}
           aberto={!recolhido}
           onRecolher={recolher}
           onReabrir={reabrir}
-          rotuloRecolhido={PAINEIS_VAZIOS[rota.tela].rotulo}
+          onAbrirMunicipio={(cod) => abrirMunicipio(rota.pedidoId, cod)}
+          onTentarDeNovo={() => void refazerPedido()}
+          tentandoDeNovo={refazendo}
         />
+      ) : null}
+
+      {rota.tela === "municipio" ? (
+        <PainelMunicipio
+          detalhe={detalhe}
+          posicao={
+            resultado.resultado
+              ? posicaoNoRanking(resultado.resultado.municipios, rota.codIbge)
+              : null
+          }
+          periodo={pedido ? { inicio: pedido.data_inicio, fim: pedido.data_fim } : null}
+          carregando={
+            resultado.estado === "carregando" || (pedido === null && !acompanhamento.erro)
+          }
+          erro={resultado.estado === "erro" || (pedido !== null && pedido.status !== "CONCLUIDO")}
+          aberto={!recolhido}
+          onRecolher={recolher}
+          onReabrir={reabrir}
+          onVoltar={() => navegar({ tela: "pedido", pedidoId: rota.pedidoId })}
+          onEnquadrar={() => setEnquadrar((n) => n + 1)}
+          onBaixarPng={() => {
+            // Links vencidos (15 min) são renovados antes de baixar (RF-4B4.1).
+            void resultado.linksValidos().then((valido) => {
+              const url = valido?.municipios.find((m) => m.cod_ibge === rota.codIbge)?.mapa_url;
+              if (url) window.location.assign(url);
+            });
+          }}
+          onTentarDeNovo={resultado.recarregar}
+        />
+      ) : null}
+
+      {rota.tela === "historico" ? (
+        <PainelHistorico
+          pedidoSelecionado={ultimoPedido}
+          aberto={!recolhido}
+          onRecolher={recolher}
+          onReabrir={reabrir}
+          onAbrirPedido={abrirPedido}
+          onGerarRelatorio={() => abrir("novo")}
+        />
+      ) : null}
+
+      {rota.tela === "sobre" ? (
+        <PainelLateral
+          eyebrow="SOBRE"
+          titulo="Sobre o Ignis"
+          aberto={!recolhido}
+          onRecolher={recolher}
+          onReabrir={reabrir}
+          rotuloRecolhido="Sobre"
+        >
+          {/* Texto da abertura do handoff. */}
+          <p>
+            Recebe um período, processa em paralelo na AWS (us-east-1a e us-east-1b) os 144
+            municípios do Pará e devolve a contagem de focos de queimada e o mapa de cada um.
+          </p>
+          <CreditoDados />
+        </PainelLateral>
       ) : null}
 
       {/* Mapa: tela inteira, por baixo de tudo. */}
@@ -276,14 +393,25 @@ export function App() {
           dados={dadosDoMapa}
           carregando={
             naTelaDoPedido
-              ? pedido?.status === "CONCLUIDO" && mapaDoPedido.estado === "carregando"
+              ? concluido && mapaDoPedido.estado === "carregando"
               : mapaPublico.estado === "carregando"
           }
           periodo={periodo}
           painel={situacaoPainel}
-          tituloLegenda={rota.tela === "novo" ? "Último relatório" : "Focos por município"}
+          tituloLegenda={
+            semConexao
+              ? "Último mapa carregado"
+              : rota.tela === "novo"
+                ? "Último relatório"
+                : "Focos por município"
+          }
           andamento={andamento}
+          destaque={rota.tela === "municipio" ? rota.codIbge : null}
+          pedidoDeEnquadrar={enquadrar}
+          onVerDetalhes={pedidoDoMapa ? (cod) => abrirMunicipio(pedidoDoMapa, cod) : undefined}
         />
+        {/* Véu sobre o mapa com o servidor fora: o mapa na tela é o último que carregou (tela 8b). */}
+        {semConexao ? <div className={estilos.veu} aria-hidden="true" /> : null}
       </main>
 
       {telaInicio ? (
@@ -291,6 +419,7 @@ export function App() {
           estado={mapaPublico.estado}
           publico={publico}
           onGerarPrimeiro={() => abrir("novo")}
+          onVerRanking={abrirPedido}
         />
       ) : null}
 
@@ -304,11 +433,15 @@ export function App() {
         />
       ) : null}
 
-      {/* Primeira carga do mapa público falhou: tela 8b (o detalhe completo entra na 4B.4). */}
-      {telaInicio && mapaPublico.estado === "erro" && mapaPublico.erro ? (
+      {/* Servidor fora no mapa público: aviso flutuante da tela 8b. */}
+      {telaInicio && mapaPublico.erro?.indisponivel ? (
         <div className={estilos.avisoErro}>
           <Aviso
-            titulo="Servidor indisponível"
+            titulo={
+              mapaPublico.erro.tentativas >= 4
+                ? "Servidor indisponível"
+                : "O servidor demorou para responder"
+            }
             texto="Não conseguimos falar com o Ignis agora. O mapa abaixo é o último que carregou; nenhum pedido foi perdido."
             onTentarDeNovo={mapaPublico.atualizar}
             tentando={mapaPublico.atualizando}

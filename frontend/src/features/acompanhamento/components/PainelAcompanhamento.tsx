@@ -7,7 +7,13 @@ import {
   type EstadoProgresso,
   type SegmentoZona,
 } from "@/shared/ui";
-import { formatarDuracao, formatarHora, formatarPeriodo, segundosEntre } from "@/shared/utils";
+import {
+  formatarDuracao,
+  formatarHora,
+  formatarIdCurto,
+  formatarTituloDoPeriodo,
+  segundosEntre,
+} from "@/shared/utils";
 import type { SituacaoAcompanhamento } from "../hooks/useAcompanhamento";
 import type { Pedido } from "../types";
 import {
@@ -30,17 +36,8 @@ interface Props {
   onReabrir: () => void;
 }
 
-/** "2024 inteiro" quando o período é um ano completo; senão, as duas datas. */
-export function tituloDoPeriodo(inicio: string, fim: string): string {
-  const ano = inicio.slice(0, 4);
-  if (inicio === `${ano}-01-01` && fim === `${ano}-12-31`) return `${ano} inteiro`;
-  return formatarPeriodo(inicio, fim);
-}
-
-/** Id curto do pedido, como nas telas ("#8c21"). */
-export function idCurto(pedidoId: string): string {
-  return `#${pedidoId.slice(0, 4)}`;
-}
+const tituloDoPeriodo = formatarTituloDoPeriodo;
+const idCurto = formatarIdCurto;
 
 /** Zonas sem resposta (RF-4B3.4), inclusive as que pararam antes do fim do pedido. */
 export function zonasSemResposta(pedido: Pedido): string[] {

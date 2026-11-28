@@ -595,3 +595,74 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 - **Conferência com a stack real (2026-11-28):** pedido `#363e` com dois trabalhadores locais (`AZ=us-east-1a` e `AZ=us-east-1b`), gravado em vídeo. O trabalhador da 1a foi parado no meio do pedido com Ctrl+C. A tela mostrou "Sem resposta há 58 s" no cartão da 1a, o selo Pausado, a barra listrada, o aviso flutuante e o ponto vermelho no trilho. A 1b terminou o pedido, e a tabela de resultados ficou com exatamente 144 itens (`query --select COUNT`).
   - **Ctrl+C não é `kill -9`:** com o Ctrl+C, o trabalhador termina as tarefas que já tinha antes de sair, então nenhuma mensagem precisou voltar pela fila. A volta pela fila depois do `kill -9` já foi provada na Fase 4 (CA-4.7, `make teste-integracao`).
   - **O comando de `kill -9` com o PID tirado do log não funcionou** na sessão da equipe. O guia 02 (Passo 4, "Variante: duas zonas") ganhou um comando que não depende do log: ele acha o processo pelo `AZ` gravado no ambiente dele (`/proc/<pid>/environ`).
+
+---
+
+## Fase 4B.4 — Resultado, detalhe do município e histórico
+
+### D-4B4.1 Telas e rotas
+
+- **Decisão:**
+  - `#/pedidos/<id>` mostra o **acompanhamento** enquanto o pedido roda (telas 3 e 4) e o **resultado** quando ele termina (tela 5, inclusive em FALHOU).
+  - O detalhe do município tem rota própria, `#/pedidos/<id>/municipios/<cod>` (tela 6), com o item "Mapa" ativo no trilho, como na tela. "Voltar ao ranking" e o Esc voltam ao pedido.
+  - O histórico abre qualquer pedido da lista: resultado se terminou, acompanhamento se ainda roda.
+- **Ligações feitas no `app/`:**
+  - "Ver detalhes" do popup do mapa e a linha do ranking abrem o detalhe. No mapa público, o detalhe usa o pedido publicado (`publico.pedido_id`).
+  - "Ver ranking" do cartão do mapa público abre o resultado do pedido publicado.
+- **Situação:** proposta.
+
+### D-4B4.2 Detalhe do município sem chamada nova à API
+
+- **Decisão:** a tela 6 usa o resultado do pedido (C-6.3), que já traz nome, total, `focos_por_mes` e o link do PNG de cada município. A feature `municipio` não chama a API: o `app/` passa os dados da feature `resultado`. A posição no ranking sai da mesma ordem do resultado (empate na mesma posição).
+- **Gráfico mensal:** SVG próprio, sem biblioteca. Para períodos de mais de 12 meses, as barras ficam mais finas, os números saem de cima das barras (ficam na tabela oculta) e o mês aparece como "jan/24". Teste: a soma das barras é o total do município (CA-4B4.2).
+- **Legenda do PNG:** "PNG · 900 × 900", lido da imagem. O handoff mostra "560 × 420", mas o PNG do processamento é 6 × 6 polegadas a 150 DPI.
+- **Situação:** proposta.
+
+### D-4B4.3 Downloads com nome de arquivo e links vencidos
+
+- **Nome dos arquivos:** os links de C-6.3 levam `ResponseContentDisposition`, e o navegador baixa com os nomes do handoff:
+  - `ignis-<id curto>-<início>-<fim>.csv`;
+  - `ignis-<id curto>-para.png`;
+  - `ignis-<id curto>-<cod_ibge>.png`.
+
+  Mudança só no back-end da entrada (`resultado.py`); o C-6.3 ganhou uma nota.
+- **Links vencidos (RF-4B4.1):** os links valem 15 min. Antes de "Baixar CSV", "Mapa do Pará" ou "Baixar PNG", o front confere `links_expiram_em` e, se faltar menos de 30 s, chama `GET /relatorios/{id}/resultado` de novo. Assim o usuário não recebe o 403 do S3. Uma miniatura PNG que não carrega mostra "Não foi possível gerar a miniatura." com "Tentar de novo", que também busca links novos.
+- **Situação:** proposta.
+
+### D-4B4.4 Pedido que falhou e erros de conexão
+
+- **Pedido que falhou (tela 5 em erro):**
+  - selo Falhou, aviso "O pedido falhou" e métricas em "—" com o motivo;
+  - "Tentar de novo" cria um pedido **novo** com o mesmo período e uma chave nova (`criarPedidoComChaveNova`). A chave antiga devolveria o pedido que falhou.
+- **Servidor fora (tela 8b):** quando o mapa público, o acompanhamento ou o resultado esgotam as tentativas com erro de rede, 5xx ou 429:
+  - a barra superior mostra "Sem conexão com o servidor" e "Tentar de novo";
+  - um véu cobre o mapa;
+  - a legenda passa a "Último mapa carregado".
+
+  Cada painel mostra o próprio erro com "Tentar de novo" (RF-4B4.4). O acompanhamento continua tentando sozinho a cada 2 s.
+- **Situação:** proposta.
+
+### D-4B4.5 Tabela dos 144 municípios (alternativa acessível ao mapa)
+
+- **Decisão:** no resultado, "Ver todos os 144 municípios" abre a tabela completa (handoff 7.3, RF-4B4.5):
+  - colunas Município, Código IBGE, Focos e Classe;
+  - ordenação por coluna, com `aria-sort`;
+  - busca por nome que ignora acentos ("sao felix" acha São Félix);
+  - linha clicável e Enter para abrir o detalhe.
+
+  No ranking dos 10, as setas ↑↓ andam entre as linhas.
+- **Situação:** proposta.
+
+### D-4B4.6 Conferência visual
+
+- **Como foi feita:** servidor falso, fora do repositório, com o resultado de 2024 calculado dos dados locais: 56.068 focos e 141 municípios com focos.
+- **Telas 5, 6 e 7 conferem:**
+  - **Tela 5:** métricas, ranking com as 10 linhas e Baixar CSV / Mapa do Pará;
+  - **Tela 6:** total, posição, selo da classe, gráfico mensal com o pico em setembro, miniatura do PNG e o município enquadrado no mapa com contorno duplo;
+  - **Tela 7:** faixa informativa, tabela com a linha do pedido aberto selecionada e a nota.
+- **Ajustes feitos depois da captura:** a tabela oculta do gráfico aparecia na tela (o `caption` escapava do `.sr-only`); as linhas do histórico quebravam; e o ranking tinha linhas mais altas que os ≈33 px do handoff.
+- **Conferência com a stack real (2026-11-28, pedido `#df94`):**
+  - **Downloads:** o CSV baixou como `ignis-df94-<início>-<fim>.csv` e o mapa como `ignis-df94-para.png`.
+  - **Tela 6:** gráfico, miniatura, "Enquadrar no mapa" e "Baixar PNG" funcionaram, e o "Ver detalhes" do popup abriu o município.
+  - **CA-4B4.3:** com a API desligada, apareceu "Sem conexão com o servidor"; depois de religar, o "Tentar de novo" recarregou.
+  - **CA-4B4.1:** os totais de 3 municípios na tela bateram com o CSV baixado.

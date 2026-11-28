@@ -83,6 +83,12 @@ interface Props {
    * Eles aparecem pintados pela classe; os outros, hachurados ("Ainda não processado").
    */
   andamento?: Record<string, { total_focos: number }> | null;
+  /**
+   * Município em destaque (tela 6): contorno duplo e enquadrado. Mudar o
+   * `pedidoDeEnquadrar` (ex.: um contador) enquadra de novo ("Enquadrar no mapa").
+   */
+  destaque?: string | null;
+  pedidoDeEnquadrar?: number;
 }
 
 type Selecionado = MunicipioSelecionado & { posicaoNoMapa: L.LatLng };
@@ -96,6 +102,8 @@ export function MapaPara({
   tituloLegenda = "Focos por município",
   onVerDetalhes,
   andamento = null,
+  destaque = null,
+  pedidoDeEnquadrar = 0,
 }: Props) {
   const [mapa, setMapa] = useState<L.Map | null>(null);
   const [camadas, mudarCamadas] = useCamadas();
@@ -245,10 +253,27 @@ export function MapaPara({
     [totalDe, emAndamento, posicoes],
   );
 
-  const feicaoSelecionada = selecionado
-    ? municipios?.features.find((f) => f.properties.cod_ibge === selecionado.codIbge)
+  const codigoEmDestaque = selecionado?.codIbge ?? destaque;
+  const feicaoSelecionada = codigoEmDestaque
+    ? municipios?.features.find((f) => f.properties.cod_ibge === codigoEmDestaque)
     : undefined;
   const formaLegenda = painel === "fechado" ? "vertical" : "horizontal";
+
+  // Tela 6: enquadra o município em destaque na área livre do mapa, ao abrir o
+  // detalhe e a cada "Enquadrar no mapa".
+  const feicaoEmDestaque = destaque
+    ? municipios?.features.find((f) => f.properties.cod_ibge === destaque)
+    : undefined;
+  useEffect(() => {
+    if (!mapa || !feicaoEmDestaque) return;
+    const folga = FOLGAS[painel];
+    mapa.fitBounds(L.geoJSON(feicaoEmDestaque).getBounds(), {
+      paddingTopLeft: folga.topoEsquerda,
+      paddingBottomRight: folga.baixoDireita,
+      maxZoom: 9,
+      animate: true,
+    });
+  }, [mapa, feicaoEmDestaque, painel, pedidoDeEnquadrar]);
   // Recria a camada de municípios quando o dado ou o estilo mudam (o GeoJSON do react-leaflet não reestiliza sozinho).
   const chaveMunicipios = `${dados ? "relatorio" : "malha"}-${municipios?.features.length ?? 0}-${andamento ? Object.keys(andamento).length : "x"}-${camadas.fundo}-${camadas.limites}-${camadas.coropletico}`;
 

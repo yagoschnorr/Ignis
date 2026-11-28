@@ -10,3 +10,15 @@ import type { NovoPedido, PedidoCriado } from "./types";
 export function criarPedido(corpo: NovoPedido, idempotencyKey: string): Promise<PedidoCriado> {
   return requisitar<PedidoCriado>("/relatorios", { metodo: "POST", corpo, idempotencyKey });
 }
+
+/**
+ * Pedido novo com o mesmo período, com uma chave NOVA: é o "Tentar de novo" de
+ * um pedido que FALHOU (handoff, tela 5). Uma chave repetida devolveria o
+ * pedido que falhou, em vez de criar outro.
+ */
+export function criarPedidoComChaveNova(periodo: {
+  data_inicio: string;
+  data_fim: string;
+}): Promise<PedidoCriado> {
+  return criarPedido({ ...periodo, satelite: "referencia" }, crypto.randomUUID());
+}

@@ -17,9 +17,13 @@ from servico_entrada import pedidos
 from servico_entrada.erros import ErroDaApi
 
 
-def link(s3, bucket, chave, validade_s):
-    return s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": chave},
-                                     ExpiresIn=validade_s)
+def link(s3, bucket, chave, validade_s, nome_arquivo=None):
+    """Link pré-assinado de leitura. Com `nome_arquivo`, o navegador baixa com esse
+    nome (ResponseContentDisposition: o S3 devolve o cabeçalho Content-Disposition)."""
+    parametros = {"Bucket": bucket, "Key": chave}
+    if nome_arquivo:
+        parametros["ResponseContentDisposition"] = f'attachment; filename="{nome_arquivo}"'
+    return s3.generate_presigned_url("get_object", Params=parametros, ExpiresIn=validade_s)
 
 
 def montar_resultado(s3, cfg, pedido):
@@ -37,6 +41,9 @@ def montar_resultado(s3, cfg, pedido):
     duracao_s = round((ler_instante(pedido["concluido_em"])
                        - ler_instante(pedido["criado_em"])).total_seconds(), 1)
 
+    # Nomes dos arquivos baixados (handoff 5.3): ignis-<id curto>-<início>-<fim>.csv etc.
+    base = f"ignis-{pedido['pedido_id'][:4]}"
+    bucket = cfg.bucket_processamento
     return {
         "pedido_id": pedido["pedido_id"],
         "data_inicio": pedido["data_inicio"],
@@ -48,13 +55,14 @@ def montar_resultado(s3, cfg, pedido):
         "municipios": [
             {"cod_ibge": m["cod_ibge"], "nome": m["nome"], "total_focos": m["total_focos"],
              "focos_por_mes": m["focos_por_mes"],
-             "mapa_url": link(s3, cfg.bucket_processamento, m["png_chave"], validade)}
+             "mapa_url": link(s3, bucket, m["png_chave"], validade, f"{base}-{m['cod_ibge']}.png")}
             for m in resumo["municipios"]
         ],
         "links": {
-            "csv": link(s3, cfg.bucket_processamento, chaves["resumo_csv"], validade),
-            "json": link(s3, cfg.bucket_processamento, chaves["resumo_json"], validade),
-            "mapa_para": link(s3, cfg.bucket_processamento, chaves["mapa_para"], validade),
+            "csv": link(s3, bucket, chaves["resumo_csv"], validade,
+                        f"{base}-{pedido['data_inicio']}-{pedido['data_fim']}.csv"),
+            "json": link(s3, bucket, chaves["resumo_json"], validade, f"{base}-resumo.json"),
+            "mapa_para": link(s3, bucket, chaves["mapa_para"], validade, f"{base}-para.png"),
         },
         "links_expiram_em": expira_em,
     }

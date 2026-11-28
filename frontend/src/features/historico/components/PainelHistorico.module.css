@@ -1,0 +1,85 @@
+/* Faixa informativa: fundo --brand-100, texto --brand-700 (7,74:1), raio 12, padding 10 12. */
+.faixa {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--brand-100);
+  color: var(--brand-700);
+  font-size: var(--type-body-sm-size);
+}
+
+.faixa > svg {
+  flex: none;
+  width: var(--icone-sm);
+  height: var(--icone-sm);
+}
+
+.faixa > span {
+  flex: 1;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-body-size);
+}
+
+.tabela th {
+  padding: var(--space-3);
+  border-bottom: var(--border-hair) solid var(--line-200);
+  color: var(--ink-500);
+  font-size: var(--type-caption-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--selo-tracking);
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.tabela td {
+  padding: var(--space-3);
+  border-bottom: var(--border-hair) solid var(--line-200);
+  white-space: nowrap; /* período, data e duração numa linha só (linhas de 45 px, tela 7) */
+}
+
+.direita {
+  text-align: right !important;
+}
+
+.id {
+  font-family: var(--font-mono);
+}
+
+.linha {
+  cursor: pointer;
+  transition: background-color var(--transicao);
+}
+
+.linha:hover {
+  background: var(--surface-50);
+}
+
+.linha:focus-visible {
+  outline-offset: calc(-1 * var(--border-strong));
+}
+
+/* Linha do pedido aberto: --brand-100 com filete de 3 px --brand-500 à esquerda. */
+.selecionada,
+.selecionada:hover {
+  background: var(--brand-100);
+  box-shadow: inset var(--border-ring) 0 0 var(--brand-500);
+}
+
+.nota {
+  font-size: var(--type-body-sm-size);
+  color: var(--ink-500);
+}
+
+.vazio {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  color: var(--ink-700);
+}

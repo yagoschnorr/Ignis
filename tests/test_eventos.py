@@ -255,6 +255,10 @@ def test_resultado_concluido_traz_totais_e_links_de_15_min(api, nuvem):
     assert "resumo.csv" in corpo["links"]["csv"]
     assert "municipios/1500001.png" in corpo["municipios"][0]["mapa_url"]
     assert set(corpo["links"]) == {"csv", "json", "mapa_para"}
+    # 4B.4: o navegador baixa com nome de arquivo (Content-Disposition pelo link).
+    assert "response-content-disposition=attachment" in corpo["links"]["csv"]
+    assert "ignis-1111-2024-01-01-2024-12-31.csv" in corpo["links"]["csv"]
+    assert "ignis-1111-para.png" in corpo["links"]["mapa_para"]
 
 
 # ------------------------------------------------- GET /relatorios/{id}/mapa

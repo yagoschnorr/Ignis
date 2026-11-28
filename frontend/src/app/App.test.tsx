@@ -36,6 +36,10 @@ vi.mock("@/features/mapa", () => ({
   ),
   useMapaPublico: () => ({ ...estado.publico, atualizar: () => undefined }),
   useMapaDoPedido: () => ({ estado: "vazio", dados: null, erro: null }),
+  classe: () => -1,
+  descricaoDaClasse: () => null,
+  tokenDaClasse: () => "--map-sem-focos",
+  FAIXAS: [],
 }));
 
 vi.mock("@/features/acompanhamento", async (original) => {
@@ -50,12 +54,25 @@ vi.mock("@/features/acompanhamento", async (original) => {
 });
 
 beforeEach(() => {
+  // Painéis reais (histórico, resultado) chamam a API: aqui ela responde 404 na hora.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ codigo: "nao_encontrado", detalhe: "teste" }), {
+          status: 404,
+        }),
+    ),
+  );
   window.location.hash = "";
   localStorage.clear();
   estado.publico = { estado: "vazio", publico: null, dados: null, erro: null, atualizando: false };
   estado.acompanhamento = { pedido: null, erro: null };
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const itemDoTrilho = (nome: string) =>
   within(screen.getByRole("navigation", { name: "Navegação principal" })).getByRole("button", {
@@ -161,5 +178,57 @@ describe("layout do Ignis", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Gerar o primeiro relatório" }));
     expect(screen.getByRole("heading", { name: "Escolha o período" })).toBeTruthy();
+  });
+});
+
+describe("telas da 4B.4", () => {
+  it("pedido CONCLUIDO na rota: painel do resultado em vez do acompanhamento", () => {
+    window.location.hash = `#/pedidos/${ID}`;
+    estado.acompanhamento = { pedido: pedidoCom("CONCLUIDO"), erro: null };
+    render(<App />);
+    expect(screen.getByText("RELATÓRIO CONCLUÍDO")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: `Pedido ${ID}` })).toBeNull();
+  });
+
+  it("rota do município: painel MUNICÍPIO com o item Mapa ativo; Esc volta ao pedido", () => {
+    window.location.hash = `#/pedidos/${ID}/municipios/1500602`;
+    estado.acompanhamento = { pedido: pedidoCom("CONCLUIDO"), erro: null };
+    render(<App />);
+    expect(screen.getByText("MUNICÍPIO")).toBeTruthy();
+    expect(itemDoTrilho("Mapa").getAttribute("aria-current")).toBe("page");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(window.location.hash).toBe(`#/pedidos/${ID}`);
+  });
+
+  it("histórico: painel largo com a faixa informativa", () => {
+    render(<App />);
+    fireEvent.click(itemDoTrilho("Histórico"));
+    expect(
+      screen.getByText(
+        "A lista pode levar alguns segundos para atualizar depois de um pedido novo.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("mapa").dataset.painel).toBe("largo");
+  });
+
+  it("servidor fora: a barra mostra 'Sem conexão com o servidor' e 'Tentar de novo'", () => {
+    estado.publico = {
+      estado: "erro",
+      publico: null,
+      dados: null,
+      erro: Object.assign(new Error("x"), {
+        status: 503,
+        codigo: "x",
+        detalhe: "y",
+        tentativas: 4,
+        indisponivel: true,
+      }) as never,
+      atualizando: false,
+    };
+    render(<App />);
+    const barra = screen.getByRole("banner");
+    expect(within(barra).getByText("Sem conexão com o servidor")).toBeTruthy();
+    expect(within(barra).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByTestId("mapa").dataset.legenda).toBe("Último mapa carregado");
   });
 });

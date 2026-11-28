@@ -1,3 +1,9 @@
-// Chamadas à API da feature "historico" (subfase 4B.4).
-// Toda chamada usa requisitar() de "@/shared/api" (prazo, tentativas e Idempotency-Key de C-8).
-export {};
+// Chamadas à API da feature "historico" (C-6.6). Toda chamada usa requisitar() (C-8).
+import { requisitar } from "@/shared/api";
+import type { Historico } from "./types";
+
+export const LIMITE_HISTORICO = 20;
+
+export function buscarHistorico(sinal?: AbortSignal): Promise<Historico> {
+  return requisitar<Historico>(`/relatorios?limite=${LIMITE_HISTORICO}`, { sinal });
+}

@@ -34,3 +34,12 @@
   z-index: var(--z-toast);
   transform: translateX(-50%);
 }
+
+/* Véu sobre o mapa com o servidor fora (tela 8b): rgba(236, 237, 232, .55). */
+.veu {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map-ui);
+  background: var(--veu-mapa);
+  pointer-events: none;
+}

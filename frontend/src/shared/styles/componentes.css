@@ -102,6 +102,9 @@
   --resumo-titulo-size: 26px;
   --resumo-titulo-line: 30px;
 
+  /* ---- Tela 8b: véu sobre o mapa com o servidor fora ---- */
+  --veu-mapa: rgba(236, 237, 232, 0.55);
+
   /* ---- ErrorNotice (2.15) ---- */
   --aviso-w: 400px; /* flutuante: 380 a 420 */
   --aviso-icone-inline: 28px;

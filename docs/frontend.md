@@ -118,6 +118,16 @@ Rotas por hash (D-4B3.2), em `app/rotas.ts`: `#/` (mapa público), `#/novo`, `#/
 - **No `app/`:** o pedido lido pelo `useAcompanhamento` vai para o mapa como `andamento`. Os municípios concluídos são pintados pela classe; os outros, hachurados. A barra superior mostra o estado do pedido e o trilho acende o ponto do item "Pedido".
 - **Para simular as duas zonas localmente:** `AZ=us-east-1a NUM_PROCESSOS=2 make trabalhador` num terminal e `AZ=us-east-1b NUM_PROCESSOS=2 make trabalhador` em outro.
 
+## Features `resultado`, `municipio` e `historico` (4B.4)
+
+- **`resultado`** (tela 5) exporta `PainelResultado`, `useResultado(pedidoId)` e `posicaoNoRanking`:
+  - métricas, ranking dos 10 com empate na mesma posição e a tabela completa dos 144 municípios (busca e ordenação);
+  - "Baixar CSV" e "Mapa do Pará" renovam os links antes de baixar se estiverem para vencer (15 min).
+- **`municipio`** (tela 6) exporta `PainelMunicipio` e `GraficoMensal` (SVG próprio). Não chama a API: o `app/` passa os dados do resultado.
+- **`historico`** (tela 7) exporta `PainelHistorico`, que lê `GET /relatorios?limite=20` (leitura eventual) e tem a faixa "A lista pode levar alguns segundos…".
+- **Rota do detalhe:** `#/pedidos/<id>/municipios/<cod>`. O Esc e "Voltar ao ranking" voltam ao pedido.
+- **Servidor fora (tela 8b):** barra superior "Sem conexão com o servidor" com "Tentar de novo", véu sobre o mapa e legenda "Último mapa carregado".
+
 ## Componentes de `shared/ui/` (4B.1)
 
 | Componente | Handoff | Estados |
@@ -147,6 +157,8 @@ Lista mantida até a 4B.5 (RF-4B5.2). Cada item fica com o motivo e a aprovaçã
 | Barra pausada | "Pausado: realocando as tarefas da {zona}." sem o número de tarefas | O número de tarefas da zona não é conhecido pela entrada | Proposta (D-4B3.4) |
 | Mapa durante o pedido | Sem contorno tracejado nos municípios "processando agora" | Também viria da tabela `trabalhadores` | Proposta (D-4B3.4) |
 | Campo de data (Firefox) | Dois ícones de calendário | O seletor nativo do Firefox mostra o próprio ícone | Registro (D-4B3.7) |
+| Miniatura do município | "PNG · 900 × 900" em vez de "560 × 420" | É o tamanho real do PNG do processamento (6 × 6 pol. a 150 DPI) | Registro (D-4B4.2) |
+| Gráfico mensal | Períodos de mais de 12 meses mostram todos os meses, sem números em cima | O handoff só desenha um ano | Proposta (D-4B4.2) |
 | Fundo claro do mapa | Esri World Light Gray Canvas, em vez do CARTO Positron | O CARTO passou a exigir chave de API; o fundo da Esri traz nomes de países | Confirmada (D-4B2.3) |
 | Popup | Abre no ponto clicado, sem o gráfico mensal | O centroide pode cair fora do município; o gráfico entra com o detalhe (4B.4) | Proposta (D-4B2.4) |
 | Pontos dos focos | Com os dados reais, cobrem boa parte do sul do Pará | As telas usam poucos pontos fictícios | Registro (D-4B2.5) |

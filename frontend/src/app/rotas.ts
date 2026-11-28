@@ -1,5 +1,6 @@
 /**
- * Rotas do front por hash (D-4B3.2): /#/pedidos/<id>, /#/novo, /#/historico.
+ * Rotas do front por hash (D-4B3.2): /#/pedidos/<id>, /#/pedidos/<id>/municipios/<cod>,
+ * /#/novo, /#/historico.
  *
  * Por que hash: as rotas do handoff (/relatorios/:id) são os mesmos caminhos da
  * API, e recarregar a página traria o JSON da API. Com o "#", o servidor sempre
@@ -12,11 +13,15 @@ export type Rota =
   | { tela: "inicio" }
   | { tela: "novo" }
   | { tela: "pedido"; pedidoId: string }
+  | { tela: "municipio"; pedidoId: string; codIbge: string }
   | { tela: "historico" }
   | { tela: "sobre" };
 
 export function lerRota(hash: string): Rota {
   const caminho = hash.replace(/^#/, "");
+  const municipio = caminho.match(/^\/pedidos\/([0-9a-f-]{36})\/municipios\/(15\d{5})$/);
+  if (municipio?.[1] && municipio[2])
+    return { tela: "municipio", pedidoId: municipio[1], codIbge: municipio[2] };
   const pedido = caminho.match(/^\/pedidos\/([0-9a-f-]{36})$/);
   if (pedido?.[1]) return { tela: "pedido", pedidoId: pedido[1] };
   if (caminho === "/novo") return { tela: "novo" };
@@ -29,6 +34,8 @@ export function hashDaRota(rota: Rota): string {
   switch (rota.tela) {
     case "pedido":
       return `#/pedidos/${rota.pedidoId}`;
+    case "municipio":
+      return `#/pedidos/${rota.pedidoId}/municipios/${rota.codIbge}`;
     case "inicio":
       return "#/";
     default:

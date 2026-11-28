@@ -11,6 +11,7 @@ describe("rotas por hash (D-4B3.2)", () => {
     ["#/historico", { tela: "historico" }],
     [`#/pedidos/${ID}`, { tela: "pedido", pedidoId: ID }],
     ["#/pedidos/nao-e-um-id", { tela: "inicio" }],
+    [`#/pedidos/${ID}/municipios/1500602`, { tela: "municipio", pedidoId: ID, codIbge: "1500602" }],
   ])("%s", (hash, rota) => {
     expect(lerRota(hash)).toEqual(rota);
   });

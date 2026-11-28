@@ -103,3 +103,15 @@ export function hojeEmBelem(agora: Date = new Date()): string {
 export function segundosEntre(a: string, b: string): number {
   return (new Date(b).getTime() - new Date(a).getTime()) / 1000;
 }
+
+/** "2024 inteiro" quando o período é um ano completo; senão, as duas datas (telas 3 e 5). */
+export function formatarTituloDoPeriodo(inicio: string, fim: string): string {
+  const ano = inicio.slice(0, 4);
+  if (inicio === `${ano}-01-01` && fim === `${ano}-12-31`) return `${ano} inteiro`;
+  return formatarPeriodo(inicio, fim);
+}
+
+/** Id curto do pedido, como nas telas: "#8c21". */
+export function formatarIdCurto(pedidoId: string): string {
+  return `#${pedidoId.slice(0, 4)}`;
+}
