@@ -833,6 +833,26 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
 - **Alternativas descartadas:**
   - **Religar com a última versão publicada**, guardada em `.env.local`: o código que roda deixaria de ser o do commit em que a equipe está;
   - **Esperar também os heartbeats dos trabalhadores:** um pedido enviado antes só espera na fila, e o `status.sh` mostra os heartbeats.
+- **Conferência da equipe, sessão 1 (2026-11-28, 22:00 a 22:13):**
+  - `make implantar` sem a stack de aplicação: **4 min 37 s** do início até os 2 alvos `healthy` (RNF-5.3 pede menos de 15 min). O pacote do commit foi gerado e enviado, e a stack de dados foi aproveitada;
+  - `make status`: uma API e um trabalhador em cada zona, todos `InService`; 2 alvos `healthy`; filas e DLQs zeradas; 2 heartbeats `VIVA` (1a e 1b);
+  - pedido de 2024 pela `QUEIMADAS_URL` gravada: `CONCLUIDO` em 27,4 s;
+  - `make remover-tudo` com a confirmação errada: `Nada foi apagado`;
+  - `make pausar`: 3 min 5 s, sem instância do projeto ligada no fim. Depois dele, o `make status` mostrou só filas e heartbeats, estes como `parada`.
+- **Conferência da equipe, sessão 2 (2026-11-28, 22:16 a 22:59, sessão nova do Learner Lab, com credenciais novas):**
+  - `make religar`: 5 min 55 s, sem o aviso de stack esquecida. Reaproveitou o pacote do mesmo commit (`já existe; nada a enviar`). **URL do ALB diferente** da sessão 1 (RNF-5.4);
+  - `make status`: de novo uma API e um trabalhador em cada zona, 2 alvos `healthy` e 2 heartbeats `VIVA`;
+  - `make implantar` com o código novo (D-5.11), com a stack de pé: 11 min 44 s. As 4 instâncias foram trocadas uma por vez (rolling update, D-5.4), e o pedido pelo front-end concluiu;
+  - `make pausar`: 2 min 35 s, sem instância do projeto ligada no fim.
+- **Situação:** confirmada (CA-5.1, CA-5.7, CA-5.9).
+
+### D-5.12 Último heartbeat quando a instância é encerrada (ponto em aberto para a Fase 6)
+
+- **O que se viu (2026-11-28):**
+  - `sudo systemctl stop queimadas-worker` numa instância: o supervisor gravou o último heartbeat com `processos 0`, como manda a Fase 4;
+  - quando a instância foi encerrada pelo `make pausar` (o CloudFormation apaga o ASG), o último heartbeat ficou com `processos 2`.
+- **Leitura:** o código para direito com SIGTERM. No encerramento pela AWS, ou o desligamento não deu tempo ao serviço, ou a rede caiu antes da última gravação.
+- **Situação:** em aberto, para a Fase 6, que encerra instâncias no teste de falha. Nada muda para quem lê, porque o `status.sh` e o teste de falha julgam pela idade do heartbeat (C-3), e não pelo `processos`. Na Fase 6, vale conferir com `journalctl` na hora do encerramento se aparecem `parada_pedida` e `supervisor_encerrado`.
 
 ### D-5.8 `remover-tudo` com uma confirmação só
 
@@ -855,3 +875,16 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - **Heartbeats:** `scan` com leitura forte na tabela `trabalhadores`, que tem um item por instância (poucos itens);
   - **Filas:** `get-queue-attributes` (visíveis e em voo; o SQS atualiza esses números com até 1 minuto de atraso).
 - **Sem a stack de aplicação** (depois do `pausar`, ou com os serviços rodando no computador, guia 02), mostra só filas e heartbeats.
+
+### D-5.11 Idempotency-Key do front-end sem `crypto.randomUUID()`
+
+- **Problema encontrado na sessão 2 (2026-11-28):** pelo ALB, o botão "Enviar pedido" ficou para sempre em "Enviando pedido...". O console mostrou `TypeError: crypto.randomUUID is not a function`, e o pedido nunca saiu do navegador.
+- **Causa:**
+  - o navegador só oferece `crypto.randomUUID()` em página segura (HTTPS ou `localhost`). Em desenvolvimento (`localhost`) a função existia; pelo ALB a página é HTTP e ela não existe;
+  - além disso, a chave era gerada fora do `try` do envio, então o erro escapava e o `finally` que libera o botão não rodava.
+- **Decisão:**
+  - `novaChaveIdempotencia()` em `shared/utils` monta o UUID v4 a partir de `crypto.getRandomValues()`, que existe em qualquer página;
+  - a geração da chave passou para dentro do `try`, então qualquer erro mostra a mensagem de falha e libera o botão;
+  - um teste simula a página HTTP, com um `crypto` sem `randomUUID`.
+- **Alternativa descartada:** HTTPS no ALB. Exige certificado do ACM e um domínio, e o DNS do ALB muda a cada sessão (RNF-5.4).
+- **Conferência da equipe (2026-11-28):** depois do `make implantar` com o commit da correção, o pedido enviado pelo front-end, pelo ALB, foi criado e concluiu. **Situação:** confirmada.

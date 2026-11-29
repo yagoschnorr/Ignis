@@ -45,7 +45,9 @@ Uma noite de 20 horas sai por cerca de **0,72 USD**, mais do que uma sessão int
 
 O saldo do Learner Lab (`Used $X of $Y`, guia 00, Passo 1) é o número oficial. Ele pode levar algumas horas para refletir o gasto, então anote o valor antes da sessão e confira o depois no início da sessão seguinte.
 
+Nas duas sessões o painel continuou em `0 de 50`. Isso bate com a estimativa: as duas somam cerca de 0,12 USD, menos do que o painel mostra. Também pode ser o atraso do painel em atualizar. A Fase 7 confere de novo o valor acumulado depois de mais sessões.
+
 | Data | Sessão | `Used` antes (USD) | `Used` depois (USD) | Gasto (USD) | O que rodou |
 | --- | --- | --- | --- | --- | --- |
-| *pendente* | `make implantar` + 1 pedido + `make pausar` | | | | |
-| *pendente* | `make religar` + `make pausar` (sessão nova) | | | | |
+| 2026-11-28 | Sessão 1: `make implantar` + 1 pedido de 2024 + `make pausar`; stack de aplicação de pé das 22:00 às 22:12 (12 min) | 0 | 0 | 0 no painel (estimativa: 0,13 USD/h × 0,2 h ≈ 0,03 USD, abaixo do que o painel mostra) | 4 instâncias + ALB; pedido em 27,4 s |
+| 2026-11-28 | Sessão 2: `make religar` + `make implantar` com código novo (rolling update) + pedido pelo front + `make pausar`; stack de aplicação de pé das 22:17 às 22:58 (41 min) | 0 | 0 | 0 no painel (estimativa: 0,13 USD/h × 0,7 h ≈ 0,09 USD) | 4 instâncias + ALB; 4 instâncias novas na atualização |
