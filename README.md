@@ -63,6 +63,8 @@ make status           # instâncias por zona, alvos do ALB, filas, DLQs e heartb
 make pausar           # fim de sessão: remove ALB e EC2; a stack de dados fica
 make religar          # início de sessão: IP novo, recria ALB e EC2, grava a URL nova em .env.local
 make lint-infra       # cfn-lint nos templates e shellcheck nos scripts
+make teste-falha      # Fase 6: encerra um trabalhador com o pedido em andamento e prova
+make medir-desempenho # Fase 6: pedido com 1 e com 2 trabalhadores, 3 vezes cada
 ```
 
 A URL do ALB muda a cada `pausar` + `religar` e fica em `.env.local` (`QUEIMADAS_URL`). Rotina de sessão: [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) (checklists); stack de aplicação: [`docs/aws/03-stack-de-aplicacao.md`](docs/aws/03-stack-de-aplicacao.md); gasto de uma sessão: [`docs/custos.md`](docs/custos.md).
@@ -77,6 +79,8 @@ A URL do ALB muda a cada `pausar` + `religar` e fica em `.env.local` (`QUEIMADAS
 | [`docs/aws/01-stack-de-dados.md`](docs/aws/01-stack-de-dados.md) | Stack de dados: implantar, conferir no console, remover |
 | [`docs/aws/02-servicos-contra-a-aws.md`](docs/aws/02-servicos-contra-a-aws.md) | API, eventos e trabalhadores locais contra a AWS; `kill -9`; DLQ |
 | [`docs/aws/03-stack-de-aplicacao.md`](docs/aws/03-stack-de-aplicacao.md) | Stack de aplicação: VPC, ALB, Auto Scaling, user data, Session Manager, logs |
+| [`docs/aws/04-teste-de-falha-e-medicoes.md`](docs/aws/04-teste-de-falha-e-medicoes.md) | Medições (1 × 2 instâncias, histórico) e roteiro do teste de falha ao vivo |
+| [`docs/medicoes/tabela_falhas.md`](docs/medicoes/tabela_falhas.md) | O que falha, o que o usuário percebe, o que a arquitetura faz, tempo medido |
 | [`docs/custos.md`](docs/custos.md) | Gasto de uma sessão de trabalho (rascunho para a Fase 7) |
 | [`docs/frontend.md`](docs/frontend.md) | Front-end: como rodar, telas e endpoints, arquitetura, acessibilidade, diferenças do design |
 | [`docs/decisoes.md`](docs/decisoes.md) | Decisões tomadas e alternativas descartadas |

@@ -16,7 +16,7 @@ Convenções gerais:
 | Recurso | Dono (escreve) | Quem mais lê | Observação |
 | --- | --- | --- | --- |
 | Tabela `pedidos` | Serviço de entrada | Ninguém | |
-| Tabela `resultados` | Serviço de processamento | Ninguém | |
+| Tabela `resultados` | Serviço de processamento | Scripts de teste da Fase 6 (`teste_falha.sh`, `teste_outras_falhas.sh`), só para a prova de não duplicação | Scripts não são serviço; nunca escrevem (D-6.3) |
 | Tabela `trabalhadores` | Serviço de processamento | Scripts de operação (`status.sh`, `teste_falha.sh`) | Scripts não são serviço |
 | S3 `dados/` | Script de ingestão | Processamento; entrada só lê `dados/malha/municipios_pa.geojson`, uma vez ao iniciar (RF-3.6, D-3.2) | Não muda depois da carga |
 | S3 `resultados/<pedido_id>/` | Processamento | Entrada, só nas chaves recebidas no evento `pedido_consolidado`; usuário por link pré-assinado | Artefato publicado |
@@ -334,7 +334,7 @@ Cliente e front-end repetem só em erro de rede, timeout, 5xx e 429. Nunca em 4x
 | Resultados na consolidação (`Query` em `resultados`) | Forte | Nenhum |
 | Conferência de resultado já gravado (`GetItem` no trabalhador) | Forte | Nenhum |
 | Objetos do S3 | Forte (S3) | Nenhum |
-| Histórico (`GET /relatorios`) | Eventual | Até cerca de 1 s (medir na Fase 6) |
+| Histórico (`GET /relatorios`) | Eventual | Até cerca de 1 s. Medido na Fase 6: em 10 de 10, o pedido apareceu já na primeira consulta, em no máximo 0,75 s (`historico.csv`, D-6.6) |
 | Mapa público | Cache da API | Até 60 s + tempo até o próximo pedido concluir |
 | Heartbeat | Escrita a cada 10 s | Até 10 s |
 
