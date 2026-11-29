@@ -1030,4 +1030,6 @@ Feita em 2026-11-29 sobre a branch da Fase 6, com a stack descrita nos templates
   - cerca de 790 mil requisições por mês no SQS (long polling).
 
   Isso alimenta a proposta 1 de redução (trabalhadores a zero pela fila).
-- **Situação:** proposta; os valores e o link entram quando um integrante lançar na calculadora.
+- **Resultado (2026-11-29):** estimativa salva, só o cenário 24 × 7, com total de **88,32 USD/mês**. O item mais caro é o EC2 dos trabalhadores (31,65). EC2, IPv4 e ALB, que cobram por existir, são 98% do total. Link e valores por recurso em `docs/custos.md`.
+- **Ajuste ao lançar:** **Average item size = 1 KB** no DynamoDB, porque as escritas e leituras das premissas já estão em unidades com o tamanho contado. Com 2 KB, o DynamoDB saía 1,46 em vez de 0,86. O disco de 8 GB entrou dentro do formulário do EC2.
+- **Situação:** valores confirmados na calculadora. A escolha das reduções é da equipe.

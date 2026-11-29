@@ -8,15 +8,19 @@ Estimativa mensal, recurso por recurso, de tudo o que `infra/cloudformation/dado
 
 ## 1. Resumo
 
-| | 24 × 7 | Só horário de uso |
-| --- | ---: | ---: |
-| **Total mensal (USD)** | PENDENTE | PENDENTE |
-| **Item mais caro** | PENDENTE | PENDENTE |
-| **Valor do item mais caro (USD/mês)** | PENDENTE | PENDENTE |
+Cenário lançado: **24 × 7** (stack de aplicação ligada o mês inteiro), que é o que o R7 pede ("custo mensal"). O cenário "só horário de uso" é opcional e não foi lançado.
 
-- **Link da estimativa salva:** PENDENTE
-- **Data da estimativa:** PENDENTE
-- **Quem lançou:** PENDENTE
+| | 24 × 7 |
+| ---: | ---: |
+| **Total mensal (USD)** | **88,32** |
+| **Custo inicial (upfront)** | 0,00 |
+| **Total em 12 meses (USD)** | 1.059,84 |
+| **Item mais caro** | **EC2 dos trabalhadores (2 × t3.small + discos): 31,65 USD/mês**. Somando as duas linhas de EC2: 48,11 USD/mês, 54% do total |
+
+- **Link da estimativa salva:** <https://calculator.aws/#/estimate?id=30435f780a287572afcdf018ba534d3813bf361f>
+- **Nome da estimativa:** "Ignis - queimadas-pa"
+- **Data da estimativa:** 2026-11-29
+- **Região de todas as linhas:** US East (N. Virginia)
 
 ## 2. Premissas de uso
 
@@ -67,19 +71,19 @@ Todos os recursos dos dois templates, com o nome lógico. Os que não cobram apa
 
 ### Recursos que cobram
 
-| Recurso (template: nome lógico) | Quantidade | Cobra por | Na calculadora | 24 × 7 (USD/mês) | Horário de uso (USD/mês) |
+| Recurso (template: nome lógico) | Quantidade | Cobra por | Na calculadora | 24 × 7 (USD/mês) | Horário de uso (USD/mês, não lançado) |
 | --- | --- | --- | --- | ---: | ---: |
-| EC2 t3.micro da API (`app`: `ModeloApi`, `AsgApiGrupo`) | 2 | Hora de instância | Amazon EC2 | PENDENTE | PENDENTE |
-| EC2 t3.small dos trabalhadores (`app`: `ModeloTrabalhador`, `AsgTrabalhadoresGrupo`) | 2 (máx. 4) | Hora de instância | Amazon EC2 | PENDENTE | PENDENTE |
-| Créditos de CPU `unlimited` (`app`: `CreditosCpu`) | — | vCPU-hora acima da linha de base | Amazon EC2 (ver passo 4.3) | PENDENTE | PENDENTE |
-| Volumes EBS gp3 de 8 GB, um por instância (disco da AMI nos launch templates) | 4 | GB-mês | Amazon EBS | PENDENTE | PENDENTE |
-| Application Load Balancer (`app`: `Alb`, com `ListenerHttp` e `TargetGroupApi`) | 1 | Hora de ALB + LCU | Elastic Load Balancing | PENDENTE | PENDENTE |
-| IPv4 públicos: 4 instâncias (`MapPublicIpOnLaunch` em `SubRedeA` e `SubRedeB`) + 2 do ALB (um por zona) | 6 | Hora de endereço | Amazon VPC | PENDENTE | PENDENTE |
-| DynamoDB sob demanda (`dados`: `TabelaPedidos`, `TabelaResultados`, `TabelaTrabalhadores`) | 3 tabelas | Escrita, leitura e GB-mês | Amazon DynamoDB | PENDENTE | PENDENTE |
-| SQS Standard (`dados`: `FilaTarefas`, `FilaTarefasDlq`, `FilaEventos`, `FilaEventosDlq`) | 4 filas | Requisição | Amazon SQS | PENDENTE | PENDENTE |
-| S3 Standard (`dados`: `BucketProcessamento`, `BucketArtefatos`) | 2 buckets | GB-mês, requisição | Amazon S3 | PENDENTE | PENDENTE |
-| Transferência de dados para a internet (downloads pelo S3 e respostas do ALB) | — | GB | Amazon S3, seção Data Transfer | PENDENTE | PENDENTE |
-| **Total** | | | | **PENDENTE** | **PENDENTE** |
+| EC2 t3.micro da API (`app`: `ModeloApi`, `AsgApiGrupo`) + os 2 discos | 2 | Hora de instância + GB-mês | Amazon EC2 (disco dentro do EC2) | **16,46** (15,18 instâncias + 1,28 discos) | — |
+| EC2 t3.small dos trabalhadores (`app`: `ModeloTrabalhador`, `AsgTrabalhadoresGrupo`) + os 2 discos | 2 (máx. 4) | Hora de instância + GB-mês | Amazon EC2 (disco dentro do EC2) | **31,65** (30,37 instâncias + 1,28 discos) | — |
+| Créditos de CPU `unlimited` (`app`: `CreditosCpu`) | — | vCPU-hora acima da linha de base | Não lançado | ~0: ligadas o mês inteiro, as instâncias acumulam crédito parado (seção 2) | — |
+| Volumes EBS gp3 de 8 GB, um por instância (disco da AMI nos launch templates) | 4 | GB-mês | Dentro das duas linhas do EC2 (8 GB por instância, 3000 IOPS, 125 MBps) | **2,56** (1,28 em cada linha de EC2, já somado acima) | — |
+| Application Load Balancer (`app`: `Alb`, com `ListenerHttp` e `TargetGroupApi`) | 1 | Hora de ALB + LCU | Elastic Load Balancing | **16,46** | — |
+| IPv4 públicos: 4 instâncias (`MapPublicIpOnLaunch` em `SubRedeA` e `SubRedeB`) + 2 do ALB (um por zona) | 6 | Hora de endereço | Amazon VPC | **21,90** (6 × 730 h × 0,005) | — |
+| DynamoDB sob demanda (`dados`: `TabelaPedidos`, `TabelaResultados`, `TabelaTrabalhadores`) | 3 tabelas | Escrita, leitura e GB-mês | Amazon DynamoDB | **0,86** | — |
+| SQS Standard (`dados`: `FilaTarefas`, `FilaTarefasDlq`, `FilaEventos`, `FilaEventosDlq`) | 4 filas | Requisição | Amazon SQS | **0,39** (sem o desconto do nível gratuito) | — |
+| S3 Standard (`dados`: `BucketProcessamento`, `BucketArtefatos`) | 2 buckets | GB-mês, requisição | Amazon S3 | **0,33** | — |
+| Transferência de dados para a internet (downloads pelo S3 e respostas do ALB) | — | GB | Amazon S3, seção Data Transfer | **0,27** (3 GB) | — |
+| **Total** | | | | **88,32** | — |
 
 ### Recursos sem cobrança própria
 
@@ -95,6 +99,13 @@ Todos os recursos dos dois templates, com o nome lógico. Os que não cobram apa
 **O que o projeto deliberadamente não cria:** NAT Gateway e Elastic IP. As instâncias saem para a internet pelo próprio IPv4 público.
 
 ## 4. Passo a passo na AWS Pricing Calculator
+
+**Como foi lançado de fato (2026-11-29):**
+- só o grupo 24 × 7;
+- o disco de 8 GB entrou na seção EBS do próprio formulário do EC2, e não como serviço EBS separado (4.4);
+- no DynamoDB, **Average item size = 1 KB**. As escritas e leituras da seção 2 já estão em unidades (WRU/RRU) com o tamanho dos itens contado; com 2 KB, a calculadora contaria cada escrita duas vezes.
+
+Os valores da calculadora não descontam o nível gratuito (SQS, transferência).
 
 Leva de 30 a 40 minutos. Faça num computador com navegador, sem precisar do Learner Lab.
 
@@ -167,7 +178,7 @@ Para conferir os 8 GB: com a stack de pé, veja no console em **EC2 → Volumes*
 - **Capacity mode:** On-Demand.
 - **Table class:** Standard.
 - **Data storage size:** 1 GB.
-- **Average item size:** 2 KB.
+- **Average item size:** 1 KB (veja a nota no início desta seção).
 - **Writes:** 960 mil por mês (`24x7`) ou 130 mil (`Horario de uso`), com *standard writes*.
 - **Reads:** 105 mil (`24x7`) ou 21 mil (`Horario de uso`), *strongly consistent* (a situação do pedido e a consolidação usam leitura forte).
 - **Desligados:** backup, PITR, Streams e global tables. O template não liga nenhum deles.
