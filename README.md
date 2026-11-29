@@ -37,7 +37,7 @@ Resultados em `docs/medicoes/bench_local.md` (e `bench_local_densidade.md`). A e
 Com o Learner Lab ligado e `~/.aws/credentials` atualizado:
 
 ```bash
-make implantar        # cria ou atualiza a stack de dados e grava .env.local (só nomes)
+make implantar-dados  # cria ou atualiza só a stack de dados e grava .env.local (só nomes)
 make enviar-dados     # focos e malha para o S3
 make api              # API em http://localhost:8000
 make eventos          # consumidor de eventos
@@ -55,6 +55,18 @@ make front-dev        # desenvolvimento em http://localhost:5173 (com make api l
 
 Telas, rotas, endpoints, arquitetura e diferenças em relação ao design: [`docs/frontend.md`](docs/frontend.md).
 
+## Na AWS: EC2, ALB e Auto Scaling (Fase 5)
+
+```bash
+make implantar        # tudo do zero: dados (se faltar), pacote do commit atual e stack de aplicação
+make status           # instâncias por zona, alvos do ALB, filas, DLQs e heartbeats
+make pausar           # fim de sessão: remove ALB e EC2; a stack de dados fica
+make religar          # início de sessão: IP novo, recria ALB e EC2, grava a URL nova em .env.local
+make lint-infra       # cfn-lint nos templates e shellcheck nos scripts
+```
+
+A URL do ALB muda a cada `pausar` + `religar` e fica em `.env.local` (`QUEIMADAS_URL`). Rotina de sessão: [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) (checklists); stack de aplicação: [`docs/aws/03-stack-de-aplicacao.md`](docs/aws/03-stack-de-aplicacao.md); gasto de uma sessão: [`docs/custos.md`](docs/custos.md).
+
 ## Documentação
 
 | Arquivo | Conteúdo |
@@ -64,6 +76,8 @@ Telas, rotas, endpoints, arquitetura e diferenças em relação ao design: [`doc
 | [`docs/aws/00-learner-lab-e-cli.md`](docs/aws/00-learner-lab-e-cli.md) | Guia passo a passo: Learner Lab, credenciais, AWS CLI, chave SSH |
 | [`docs/aws/01-stack-de-dados.md`](docs/aws/01-stack-de-dados.md) | Stack de dados: implantar, conferir no console, remover |
 | [`docs/aws/02-servicos-contra-a-aws.md`](docs/aws/02-servicos-contra-a-aws.md) | API, eventos e trabalhadores locais contra a AWS; `kill -9`; DLQ |
+| [`docs/aws/03-stack-de-aplicacao.md`](docs/aws/03-stack-de-aplicacao.md) | Stack de aplicação: VPC, ALB, Auto Scaling, user data, Session Manager, logs |
+| [`docs/custos.md`](docs/custos.md) | Gasto de uma sessão de trabalho (rascunho para a Fase 7) |
 | [`docs/frontend.md`](docs/frontend.md) | Front-end: como rodar, telas e endpoints, arquitetura, acessibilidade, diferenças do design |
 | [`docs/decisoes.md`](docs/decisoes.md) | Decisões tomadas e alternativas descartadas |
 | [`CLAUDE.md`](CLAUDE.md) | Regras do projeto para o Claude Code |

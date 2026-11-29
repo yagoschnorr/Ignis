@@ -13,9 +13,9 @@ REQUISITOS := requirements-dev.txt servico_entrada/requirements.txt \
 # Ingestão (Fase 1): todos os anos (2003 a 2025) ou só alguns: make ingestao ANOS="2023 2024"
 ANOS ?= $(shell seq 2003 2025)
 
-.PHONY: ajuda venv test verificar-segredos ingestao implantar remover-dados enviar-dados \
+.PHONY: ajuda venv test verificar-segredos ingestao implantar-dados remover-dados enviar-dados \
 	teste-fumaca api eventos trabalhador teste-integracao malha-web front front-dev \
-	religar pausar remover-tudo
+	implantar religar pausar remover-tudo status lint-infra
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -24,7 +24,7 @@ ajuda:
 	@echo "  make verificar-segredos procura credenciais nos arquivos versionados"
 	@echo "  make ingestao           baixa focos (2003-2025) e malha; gera Parquets, GeoJSON e relatórios"
 	@echo "  make malha-web          gera a malha simplificada do front (frontend/public/dados/)"
-	@echo "  make implantar          cria ou atualiza a stack de dados (S3, DynamoDB, SQS) e grava .env.local"
+	@echo "  make implantar-dados    cria ou atualiza só a stack de dados (S3, DynamoDB, SQS) e grava .env.local"
 	@echo "  make enviar-dados       envia focos, malha e manifesto para s3://<bucket>/dados/"
 	@echo "  make teste-fumaca       cria e encerra uma t3.micro para testar o Learner Lab"
 	@echo "  make api                sobe a API local (porta 8000) contra a stack de dados; serve o front em /"
@@ -34,7 +34,12 @@ ajuda:
 	@echo "  make trabalhador        sobe um supervisor com NUM_PROCESSOS consumidores (simula 1 instância)"
 	@echo "  make teste-integracao   kill -9 num trabalhador no meio da tarefa, contra a AWS (CA-4.7)"
 	@echo "  make remover-dados      esvazia os buckets e apaga a stack de dados (pede confirmação)"
-	@echo "  make religar | pausar | remover-tudo   (TODO: Fase 5 e 7)"
+	@echo "  make implantar          tudo do zero: dados (se faltar), artefato e stack de aplicação (ALB + EC2)"
+	@echo "  make religar            início de sessão: confere credenciais, IP novo, recria a app, URL nova"
+	@echo "  make pausar             fim de sessão: remove só a stack de aplicação (a de dados fica)"
+	@echo "  make status             instâncias por zona, alvos do ALB, filas, DLQs e heartbeats"
+	@echo "  make remover-tudo       remove aplicação e dados (pede confirmação; Fase 7)"
+	@echo "  make lint-infra         cfn-lint nos templates e shellcheck nos scripts"
 
 venv: $(VENV)/.instalado
 
@@ -71,7 +76,7 @@ malha-web: venv
 # implantar grava. "set -a" exporta cada variável lida para o Python.
 CARREGAR_ENV := set -a && . ./.env.local && set +a
 
-implantar:
+implantar-dados:
 	bash scripts/implantar_dados.sh
 
 remover-dados:
@@ -107,11 +112,28 @@ trabalhador: venv
 teste-integracao: venv
 	$(CARREGAR_ENV) && $(PY) -m pytest -m aws tests/integracao -s
 
+# ---- Fase 5: stack de aplicação e rotina de sessão (guias: docs/aws/00 e 03) ----
+# CREDITOS_CPU (opcional): standard ou unlimited, modo de crédito das T3 (Fase 6).
+implantar:
+	CREDITOS_CPU=$(CREDITOS_CPU) bash scripts/implantar.sh
+
 religar:
-	@echo "TODO (Fase 5): conferir credenciais, detectar o IP e recriar a stack de aplicação." && exit 1
+	CREDITOS_CPU=$(CREDITOS_CPU) bash scripts/religar.sh
 
 pausar:
-	@echo "TODO (Fase 5): remover a stack de aplicação e manter a de dados." && exit 1
+	bash scripts/pausar.sh
+
+status:
+	bash scripts/status.sh
 
 remover-tudo:
-	@echo "TODO (Fase 7): remover as duas stacks e esvaziar os buckets." && exit 1
+	bash scripts/remover_tudo.sh
+
+# cfn-lint e shellcheck vêm do requirements-dev.txt (versões fixas, sem apt).
+# shellcheck:
+#   -x          também lê o scripts/aws_comum.sh que os scripts carregam;
+#   -s bash     trata como bash o aws_comum.sh, que não tem shebang (só é carregado);
+#   -S warning  falha em aviso e erro; sugestões de estilo e informativas não reprovam.
+lint-infra: venv
+	$(VENV)/bin/cfn-lint infra/cloudformation/*.yaml
+	$(VENV)/bin/shellcheck -x -s bash -S warning scripts/*.sh infra/user-data/*.sh

@@ -820,3 +820,38 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - usar `CreditosCpu=unlimited`, que já é parâmetro do `app.yaml` (o excedente é cobrado por vCPU-hora);
 
   e anotar o `CPUCreditBalance` junto de cada medição.
+
+### D-5.7 `make implantar` e `make religar` pelo mesmo caminho
+
+- **Decisão:** o `religar.sh` só confere o que precisa existir desde a sessão anterior (credenciais e stack de dados) e chama o `implantar.sh`. Os dois fazem o mesmo deploy da `queimadas-app`, que já é idempotente: sem a stack, cria; com a stack, atualiza só o que mudou (por exemplo, o `AdminCidr` com o IP novo).
+- **O que o `implantar.sh` faz além do deploy:**
+  - **Dados.** Cria a stack de dados só se ela faltar. Envia os dados para o S3 (`make enviar-dados`) só se `dados/manifesto.json` não estiver no bucket. O manifesto é o último arquivo que o envio grava.
+  - **Estados da stack de aplicação.** Em `ROLLBACK_COMPLETE` (a criação falhou e a stack não aceita deploy), apaga a stack antes de criar. Em `DELETE_IN_PROGRESS` (um `pausar` ainda está rodando), espera terminar.
+  - **Espera.** Espera até 10 minutos pelos 2 alvos `healthy` antes de imprimir a URL, porque o `CREATE_COMPLETE` sai antes de as instâncias terminarem de instalar (D-5.4). Se não ficarem saudáveis, termina com código 1 e aponta o guia 03.
+  - **`CREDITOS_CPU`.** É opcional (`make implantar CREDITOS_CPU=unlimited`). Sem ela, o deploy mantém o valor que a stack já tem, e a Fase 6 decide (D-5.6).
+- **Consequência:** o `religar` publica o pacote do commit atual. Com alteração não commitada no código empacotado, ele para (D-5.2). O guia 00 avisa no checklist de início de sessão.
+- **Alternativas descartadas:**
+  - **Religar com a última versão publicada**, guardada em `.env.local`: o código que roda deixaria de ser o do commit em que a equipe está;
+  - **Esperar também os heartbeats dos trabalhadores:** um pedido enviado antes só espera na fila, e o `status.sh` mostra os heartbeats.
+
+### D-5.8 `remover-tudo` com uma confirmação só
+
+- **Decisão:** o `remover_tudo.sh` pede o nome da stack de dados uma vez. Depois roda o `pausar.sh` e o `remover_dados.sh`, passando a mesma resposta pela entrada padrão (`echo queimadas-dados | bash scripts/remover_dados.sh`).
+- **Por quê:** reaproveita o `remover_dados.sh` sem mudar o script nem perguntar duas vezes. A stack de aplicação sai primeiro porque importa as saídas da de dados: o CloudFormation não apaga uma stack cujas exportações ainda estão em uso.
+
+### D-5.9 `make lint-infra` com ferramentas do pip
+
+- **Decisão:** `cfn-lint==1.61.0` e `shellcheck-py==0.11.0.1` (o binário do shellcheck empacotado no pip) no `requirements-dev.txt`. O `make venv` instala os dois, sem `apt` nem `sudo`, com a mesma versão para todos.
+- **Parâmetros do shellcheck:**
+  - `-x`: também lê o `aws_comum.sh` que os scripts carregam;
+  - `-s bash`: o `aws_comum.sh` não tem shebang, porque só é carregado;
+  - `-S warning`: reprova em aviso e erro, e não em sugestão de estilo ou informativa.
+- **O que o `-S warning` deixa passar:** os scripts das Fases 0 a 3 têm 1 nota informativa e 3 de estilo. A mais visível é `$sobras` sem aspas no `teste_fumaca_learner_lab.sh`, que é de propósito: são vários ids separados por espaço. Os 5 scripts da Fase 5 passam também em todas as severidades.
+
+### D-5.10 `status.sh`: o que é "viva"
+
+- **Decisão:** heartbeat com `atualizado_em` nos últimos 30 s é `VIVA` (C-3). Os outros aparecem como `parada`, com a idade em segundos, porque o TTL do DynamoDB apaga o item com horas de atraso.
+- **Como lê:**
+  - **Heartbeats:** `scan` com leitura forte na tabela `trabalhadores`, que tem um item por instância (poucos itens);
+  - **Filas:** `get-queue-attributes` (visíveis e em voo; o SQS atualiza esses números com até 1 minuto de atraso).
+- **Sem a stack de aplicação** (depois do `pausar`, ou com os serviços rodando no computador, guia 02), mostra só filas e heartbeats.

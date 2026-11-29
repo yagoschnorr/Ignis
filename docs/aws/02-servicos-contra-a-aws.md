@@ -250,7 +250,7 @@ Ctrl+C em cada terminal.
 
 ### `ERRO: faltam FILA_TAREFAS_URL, ...`
 
-O `.env.local` não existe ou está sem os nomes. Rode `make implantar`.
+O `.env.local` não existe ou está sem os nomes. Rode `make implantar-dados`.
 
 ### `Nenhum Parquet em s3://…/dados/focos/` ou `Não consegui ler …/dados/malha/…`
 
