@@ -3,7 +3,7 @@
 No fim deste guia, a API e os trabalhadores estão em instâncias EC2, uma de cada em `us-east-1a` e em `us-east-1b`. Um pedido de 2024 enviado ao endereço do ALB termina em `CONCLUIDO`, e o front-end abre pelo mesmo endereço.
 
 **Tempo:** cerca de 40 minutos na primeira vez. A criação da stack leva de 5 a 10 minutos.
-**Custo:** cerca de US$ 0,10 a 0,15 por hora com a stack de pé. Isso soma o ALB, 2 t3.micro, 2 t3.small e os 4 IPs públicos. **Remova a stack no fim de cada sessão** (seção [Remover a stack](#remover-a-stack)). O ALB cobra por hora mesmo sem uso.
+**Custo:** cobra por hora enquanto a stack está de pé: o ALB, 2 t3.micro, 2 t3.small, os volumes e os IPv4 públicos (valores da calculadora em `docs/custos.md`). **Remova a stack no fim de cada sessão** (seção [Remover a stack](#remover-a-stack)). O ALB cobra por hora mesmo sem uso.
 
 > Nada é criado à mão no console. Tudo sai do `infra/cloudformation/app.yaml`. O console serve só para **conferir**.
 >

@@ -10,7 +10,7 @@ Este guia tem duas partes.
 - medições completas: cerca de 1 h 30 min numa sessão;
 - teste ao vivo: cerca de 3 min.
 
-**Custo:** o da stack de aplicação (cerca de US$ 0,13 por hora), mais centavos do modo `unlimited` (D-6.1). Termine a sessão com `make pausar`.
+**Custo:** o da stack de aplicação por hora (valor da calculadora em `docs/custos.md`), mais o excedente do modo `unlimited` (D-6.1). Termine a sessão com `make pausar`.
 
 > Nada aqui cria recurso à mão. Os scripts só enviam pedidos, encerram instâncias que o Auto Scaling já gerencia e mudam a capacidade do ASG de trabalhadores, que eles mesmos devolvem para 2.
 

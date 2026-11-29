@@ -982,3 +982,52 @@ Uma sessão do Learner Lab, com créditos em `unlimited` (todos os trabalhadores
 - **Histórico (`historico.csv`, CA-6.8):** em 10 de 10, o pedido apareceu já na primeira consulta a `GET /relatorios`, em 0,03 a 0,75 s, que é o próprio tempo da consulta. O atraso da leitura eventual ficou abaixo do que dá para medir pelo ALB. C-9 atualizado.
 - **ASG de volta a 2 (CA-6.5):** depois das duas séries de desempenho, os testes de falha começaram com 2 trabalhadores vivos, um por zona. O `esperar_trabalhadores 2` só passa assim.
 - **Situação:** confirmada.
+
+---
+
+## Fase 7 — Custos, README e remoção
+
+### D-7.1 Revisão de segurança (R8)
+
+Feita em 2026-11-29 sobre a branch da Fase 6, com a stack descrita nos templates.
+
+- **Credenciais no histórico do Git (CA-7.3):** `bash scripts/verificar_segredos.sh --historico` respondeu `nenhum segredo encontrado no histórico`. Ele procura em todos os commits:
+  - chaves `AKIA…`/`ASIA…`;
+  - nomes de linhas de credencial;
+  - arquivos `.pem`.
+
+  Uma busca em `comum/`, `servico_*`, `cliente/`, `ingestao/`, `infra/`, `scripts/` e `frontend/src/` também não achou nenhuma das três linhas de credencial do `~/.aws/credentials` (chave de acesso, chave secreta e token de sessão).
+- **Portas (`app.yaml`):**
+  - `SgAlb`: 80 de `0.0.0.0/0`. É a única porta pública;
+  - `SgApi`: 8000 **só** do `SgAlb` (`SourceSecurityGroupId`) e 22 **só** do `AdminCidr`;
+  - `SgTrabalhador`: **só** 22 do `AdminCidr`. Os trabalhadores não recebem conexão nenhuma: eles é que buscam as tarefas no SQS.
+  - O `AdminCidr` é o IP público da equipe com `/32`, detectado a cada `make religar` (D-5.7).
+- **Acesso aos dados só pelo papel da instância:**
+  - os serviços criam os clientes boto3 com a cadeia padrão de credenciais (`comum/aws.py`, `boto3.session.Session()`);
+  - na instância, essa cadeia lê as credenciais temporárias do `LabInstanceProfile` pelo IMDSv2, que é obrigatório (`HttpTokens: required`, CA-5.8);
+  - não há chave no user data, no launch template, no artefato nem no `/etc/queimadas.env`, que só tem nomes de recursos (C-7);
+  - os templates não criam nada de IAM: `grep -c AWS::IAM` dá 0 nos dois.
+- **Por que não há "porta de banco":**
+  - o projeto não usa RDS. DynamoDB e S3 são serviços da AWS acessados pela API HTTPS da própria AWS, e não por uma conexão de banco aberta dentro da VPC;
+  - cada chamada é assinada (SigV4) com as credenciais temporárias do papel;
+  - o controle é por **identidade** (o que o `LabRole` pode fazer), e não por **rede** (quem alcança uma porta). Por isso não existe porta 5432 ou 3306 para proteger num security group.
+- **Buckets:**
+  - os dois têm `PublicAccessBlockConfiguration` com os quatro bloqueios ligados e criptografia SSE-S3 (AES256);
+  - o usuário só baixa arquivos por link pré-assinado, que vale 900 s (`LINK_EXPIRA_S`, C-7).
+- **Situação:** sem achados.
+
+### D-7.2 Estimativa de custo: só preços da calculadora, premissas a partir do código
+
+- **Decisão:** o `docs/custos.md` foi reescrito.
+  - **Preços:** todo valor vem da AWS Pricing Calculator (RNF-7.1); enquanto ninguém lança, o campo fica `PENDENTE`.
+  - **Removido:** a estimativa por hora da Fase 5, com preços de tabela anotados à mão. Os guias 03 e 04 apontam para o `custos.md`.
+  - **Quantidades** (horas, pedidos, requisições, GB): são premissas da equipe, contadas a partir do código e das medições.
+- **Dois cenários:**
+  - **24 × 7:** 730 h e 300 pedidos por mês;
+  - **só horário de uso:** 60 h (5 sessões de 3 h por semana) e 60 pedidos.
+- **Achado da contagem:** sem pedido nenhum, a stack de pé já gasta, só para existir:
+  - cerca de 526 mil escritas por mês no DynamoDB (heartbeats);
+  - cerca de 790 mil requisições por mês no SQS (long polling).
+
+  Isso alimenta a proposta 1 de redução (trabalhadores a zero pela fila).
+- **Situação:** proposta; os valores e o link entram quando um integrante lançar na calculadora.
