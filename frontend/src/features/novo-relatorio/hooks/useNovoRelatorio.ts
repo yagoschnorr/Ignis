@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ErroApi } from "@/shared/api";
-import { hojeEmBelem } from "@/shared/utils";
+import { hojeEmBelem, novaChaveIdempotencia } from "@/shared/utils";
 import { criarPedido } from "../api";
 import type { ErrosDoPeriodo, NovoPedido } from "../types";
 import { ATALHO_2024, validarPeriodo } from "../validacao";
@@ -12,7 +12,7 @@ export const ID_FIM = "novo-fim";
  * Estado e envio do formulário "Novo relatório" (tela 2).
  *
  * Idempotency-Key (RF-4B3.2):
- * - gerada com crypto.randomUUID() UMA vez por envio; requisitar() repete a
+ * - gerada com novaChaveIdempotencia() UMA vez por envio; requisitar() repete a
  *   mesma chave nas tentativas automáticas;
  * - se o envio falhou (servidor fora) e o usuário clica de novo SEM mudar o
  *   período, a chave é a mesma: se o pedido chegou a ser criado, a API devolve
@@ -70,12 +70,15 @@ export function useNovoRelatorio(onCriado: (pedidoId: string) => void) {
     setEnviando(true);
     setErroServidor(null);
 
-    const corpo: NovoPedido = { data_inicio: inicio, data_fim: fim, satelite: "referencia" };
-    const texto = JSON.stringify(corpo);
-    if (ultimaTentativa.current?.corpo !== texto) {
-      ultimaTentativa.current = { corpo: texto, chave: crypto.randomUUID() };
-    }
+    // Tudo dentro do try: qualquer erro cai no catch e o finally libera o botão.
+    // Antes, um erro ao gerar a chave escapava daqui e o botão ficava para sempre
+    // em "Enviando pedido...".
     try {
+      const corpo: NovoPedido = { data_inicio: inicio, data_fim: fim, satelite: "referencia" };
+      const texto = JSON.stringify(corpo);
+      if (ultimaTentativa.current?.corpo !== texto) {
+        ultimaTentativa.current = { corpo: texto, chave: novaChaveIdempotencia() };
+      }
       const pedido = await criarPedido(corpo, ultimaTentativa.current.chave);
       ultimaTentativa.current = null; // o próximo relatório usa uma chave nova
       onCriado(pedido.pedido_id);
