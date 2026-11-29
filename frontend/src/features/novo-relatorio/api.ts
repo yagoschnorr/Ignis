@@ -1,5 +1,6 @@
 // Chamadas à API da feature "novo-relatorio" (C-6.1). Toda chamada usa requisitar() (C-8).
 import { requisitar } from "@/shared/api";
+import { novaChaveIdempotencia } from "@/shared/utils";
 import type { NovoPedido, PedidoCriado } from "./types";
 
 /**
@@ -20,5 +21,5 @@ export function criarPedidoComChaveNova(periodo: {
   data_inicio: string;
   data_fim: string;
 }): Promise<PedidoCriado> {
-  return criarPedido({ ...periodo, satelite: "referencia" }, crypto.randomUUID());
+  return criarPedido({ ...periodo, satelite: "referencia" }, novaChaveIdempotencia());
 }

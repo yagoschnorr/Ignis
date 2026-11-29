@@ -186,12 +186,29 @@ Quando o relógio da sessão zera (ou quando alguém clica em **End Lab**):
 - [ ] Olhar o saldo (`Used $X of $Y`) e avisar a equipe se algo mudou muito
 - [ ] **AWS Details → AWS CLI → Show** e colar o bloco novo em `~/.aws/credentials` (apagando o antigo)
 - [ ] `aws sts get-caller-identity` responde sem erro
-- [ ] A partir da Fase 5: `make religar` (confere credenciais, detecta o IP e recria a stack de aplicação)
+- [ ] A partir da Fase 5: `make religar`. Ele:
+  - confere as credenciais;
+  - detecta o IP desta rede (Passo 6) para a porta 22;
+  - recria a stack de aplicação (ALB e EC2) com o código do commit atual;
+  - espera os 2 alvos do ALB ficarem saudáveis;
+  - grava a URL nova do ALB em `.env.local` (`QUEIMADAS_URL`).
+
+  Leva de 5 a 10 minutos. No fim, aparecem os horários de início e fim e a URL. Na primeira vez (sem a stack de dados), use `make implantar`, que também cria os dados.
+
+  > O `religar` publica o pacote do commit atual. Se houver alteração não commitada em `comum/`, `servico_entrada/`, `servico_processamento/`, `infra/user-data/` ou `frontend/`, ele para com `ERRO: há alteração não commitada`. Faça o commit (ou deixe a alteração de lado) e rode de novo.
+
+- [ ] `make status`: 4 instâncias (uma API e um trabalhador em cada zona), 2 alvos `healthy`, filas zeradas e 2 heartbeats `VIVA`
+- [ ] Para usar a URL no terminal: `set -a; source .env.local; set +a` (o cliente lê `QUEIMADAS_URL`)
 
 ## Checklist de fim de sessão
 
-- [ ] A partir da Fase 5: `make pausar` (remove a stack de aplicação, com ALB e EC2; a de dados fica)
-- [ ] Conferir que não sobrou instância ligada:
+- [ ] A partir da Fase 5: `make pausar`. Ele remove a stack de aplicação, com ALB e EC2, e espera terminar (3 a 5 minutos). A stack de dados fica. No fim, ele mesmo confere que nenhuma instância do projeto ficou ligada e tira a `QUEIMADAS_URL` do `.env.local`.
+
+  Saída esperada na última linha: `Stack queimadas-app removida; nenhuma instância do projeto ligada. A stack queimadas-dados continua.`
+
+- [ ] Rode o `make pausar` **antes** de a sessão acabar. Com a sessão expirada, a AWS CLI não funciona, e o ALB continua cobrando até a próxima sessão.
+- [ ] Anotar o saldo (`Used $X of $Y`) para o `docs/custos.md`. O valor do lab pode levar algumas horas para refletir o gasto da sessão.
+- [ ] Conferir que não sobrou instância ligada (o `make pausar` já confere as do projeto; este comando mostra todas):
 
   ```bash
   aws ec2 describe-instances \

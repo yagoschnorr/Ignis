@@ -48,7 +48,7 @@ As **saídas** (`Outputs`) da stack são exportadas. A stack de aplicação da F
 ## Passo 2 — Criar a stack
 
 ```bash
-make implantar          # o mesmo que: bash scripts/implantar_dados.sh
+make implantar-dados    # o mesmo que: bash scripts/implantar_dados.sh
 ```
 
 O script:
@@ -220,7 +220,7 @@ O script mostra o que vai apagar e pede que você digite `queimadas-dados`. Depo
 Recriar:
 
 ```bash
-make implantar
+make implantar-dados
 make enviar-dados
 ```
 
@@ -257,7 +257,7 @@ A sessão do lab acabou ou o `~/.aws/credentials` é de uma sessão anterior. Si
 
 ### A pilha ficou em `ROLLBACK_COMPLETE`
 
-A primeira criação falhou e o CloudFormation desfez tudo. O motivo aparece na aba **Eventos**, na primeira linha `CREATE_FAILED`. Uma pilha nesse estado não aceita `deploy`. Rode `make remover-dados` para apagá-la, corrija o problema e rode `make implantar` de novo.
+A primeira criação falhou e o CloudFormation desfez tudo. O motivo aparece na aba **Eventos**, na primeira linha `CREATE_FAILED`. Uma pilha nesse estado não aceita `deploy`. Rode `make remover-dados` para apagá-la, corrija o problema e rode `make implantar-dados` de novo.
 
 ### `queimadas-processamento-<conta> already exists`
 
@@ -269,7 +269,7 @@ Falta o Passo 4 (`make enviar-dados`) ou a stack foi recriada e os dados ainda n
 
 ### A API não sobe: `Faltam FILA_TAREFAS_URL, BUCKET_PROCESSAMENTO`
 
-Não existe `.env.local` ou ele está sem os nomes. Rode `make implantar`, que regrava o arquivo.
+Não existe `.env.local` ou ele está sem os nomes. Rode `make implantar-dados`, que regrava o arquivo.
 
 ### `AccessDenied` ou `UnauthorizedOperation`
 
