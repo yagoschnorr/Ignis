@@ -1,0 +1,16 @@
+data,serie,instancia_id,az,modo,cpu_credit_balance,cpu_surplus_credit_balance
+2026-11-29T14:55:10.629Z,desempenho_1_instancia(s),i-00e888255b4f43e0d,us-east-1a,unlimited,0.0,0.36042835
+2026-11-29T14:55:13.247Z,desempenho_1_instancia(s),i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,0.3421524
+2026-11-29T15:00:12.905Z,desempenho_2_instancia(s),i-0d9e3d98c6b60143f,us-east-1a,unlimited,None,None
+2026-11-29T15:00:15.472Z,desempenho_2_instancia(s),i-0f3a688b15afe9137,us-east-1b,unlimited,0.8969729,0.0
+2026-11-29T15:03:56.569Z,desempenho_1_instancia(s),i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,3.0268371666666667
+2026-11-29T15:14:42.234Z,desempenho_2_instancia(s),i-0fe99e75b25537da3,us-east-1a,unlimited,None,None
+2026-11-29T15:14:44.896Z,desempenho_2_instancia(s),i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,13.34615095
+2026-11-29T15:21:16.339Z,teste_falha,i-0fe99e75b25537da3,us-east-1a,unlimited,0.0,6.726072116666667
+2026-11-29T15:21:18.958Z,teste_falha,i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,22.482015183333335
+2026-11-29T15:23:45.299Z,teste_falha,i-0f79dab8ea92daaf4,us-east-1a,unlimited,None,None
+2026-11-29T15:23:47.921Z,teste_falha,i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,22.482015183333335
+2026-11-29T15:31:31.407Z,teste_falha,i-09d1da0ed2b31d078,us-east-1a,unlimited,1.0541996333333334,0.0
+2026-11-29T15:31:33.949Z,teste_falha,i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,25.266416883333335
+2026-11-29T15:38:39.237Z,teste_falha,i-063daad4435d8d7f9,us-east-1a,unlimited,0.2691828333333333,0.0
+2026-11-29T15:38:41.890Z,teste_falha,i-0f3a688b15afe9137,us-east-1b,unlimited,0.0,26.51288733333333

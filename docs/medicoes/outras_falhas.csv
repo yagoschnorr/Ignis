@@ -1,0 +1,4 @@
+data,tipo,pedido_id,periodo,alvo,az,progresso_em_t0,t0,t1,recuperacao_s,reprocessadas,itens,codigos,dlq,detalhe
+2026-11-29,processo,cd471064-c7ba-527c-94e2-b42acd7575cc,2020-01-01/2024-12-31,i-0f976f09e5ae20c70,us-east-1a,51,2026-11-29T15:42:23.346Z,2026-11-29T15:43:17.670Z,54.3,1,144,144,0,pid=1646;municipio_no_heartbeat=1500602;manual=0
+2026-11-29,sigterm,0042ea0f-3513-5700-961b-fed20dba97b3,2020-01-01/2024-12-31,i-0f976f09e5ae20c70,us-east-1a,49,2026-11-29T15:44:55.215Z,2026-11-29T15:46:15.789Z,80.5,0,144,144,0,parada_s=3.4;manual=0
+2026-11-29,api,8e371cab-31b5-51cb-b4c3-09c4a43c00de,2020-01-01/2024-12-31,i-020f4333fd4d0366f,us-east-1a,50,2026-11-29T15:49:18.225Z,2026-11-29T15:50:06.643Z,48.4,0,144,144,0,alvo_fora_s=22.2;falhas_sem_repeticao=3/8

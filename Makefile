@@ -15,7 +15,8 @@ ANOS ?= $(shell seq 2003 2025)
 
 .PHONY: ajuda venv test verificar-segredos ingestao implantar-dados remover-dados enviar-dados \
 	teste-fumaca api eventos trabalhador teste-integracao malha-web front front-dev \
-	implantar religar pausar remover-tudo status lint-infra
+	implantar religar pausar remover-tudo status lint-infra \
+	teste-falha outras-falhas medir-desempenho medir-historico
 
 ajuda:
 	@echo "Alvos disponíveis:"
@@ -40,6 +41,10 @@ ajuda:
 	@echo "  make status             instâncias por zona, alvos do ALB, filas, DLQs e heartbeats"
 	@echo "  make remover-tudo       remove aplicação e dados (pede confirmação; Fase 7)"
 	@echo "  make lint-infra         cfn-lint nos templates e shellcheck nos scripts"
+	@echo "  make teste-falha        encerra um trabalhador com o pedido em andamento e prova (Fase 6)"
+	@echo "  make outras-falhas MODO=processo|sigterm|api   outras falhas medidas (Fase 6)"
+	@echo "  make medir-desempenho   pedido com 1 e com 2 trabalhadores, 3 vezes cada (Fase 6)"
+	@echo "  make medir-historico    atraso da leitura eventual do histórico (Fase 6)"
 
 venv: $(VENV)/.instalado
 
@@ -113,7 +118,10 @@ teste-integracao: venv
 	$(CARREGAR_ENV) && $(PY) -m pytest -m aws tests/integracao -s
 
 # ---- Fase 5: stack de aplicação e rotina de sessão (guias: docs/aws/00 e 03) ----
-# CREDITOS_CPU (opcional): standard ou unlimited, modo de crédito das T3 (Fase 6).
+# CREDITOS_CPU: modo de crédito das T3. unlimited por padrão (D-6.1): instância nova
+# nasce sem crédito, e em standard a CPU cai para 20% logo depois do religar.
+# Para voltar ao padrão do app.yaml: make religar CREDITOS_CPU=standard
+CREDITOS_CPU ?= unlimited
 implantar:
 	CREDITOS_CPU=$(CREDITOS_CPU) bash scripts/implantar.sh
 
@@ -137,3 +145,18 @@ remover-tudo:
 lint-infra: venv
 	$(VENV)/bin/cfn-lint infra/cloudformation/*.yaml
 	$(VENV)/bin/shellcheck -x -s bash -S warning scripts/*.sh infra/user-data/*.sh
+
+# ---- Fase 6: teste de falha e medições (guia: docs/aws/04-teste-de-falha-e-medicoes.md) ----
+# Período: INICIO e FIM (padrão: 2020 a 2024 nos testes de falha, 2024 no desempenho).
+# Ex.: OPERADOR=<nome> make teste-falha    INICIO=2020-01-01 FIM=2024-12-31 make medir-desempenho
+teste-falha:
+	bash scripts/teste_falha.sh
+
+outras-falhas:
+	bash scripts/teste_outras_falhas.sh $(MODO)
+
+medir-desempenho:
+	bash scripts/medir_desempenho.sh
+
+medir-historico:
+	bash scripts/medir_historico.sh

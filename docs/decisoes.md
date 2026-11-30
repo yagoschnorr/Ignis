@@ -820,6 +820,7 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - usar `CreditosCpu=unlimited`, que já é parâmetro do `app.yaml` (o excedente é cobrado por vCPU-hora);
 
   e anotar o `CPUCreditBalance` junto de cada medição.
+- **Resolvido na D-6.1:** `unlimited` por padrão no Makefile.
 
 ### D-5.7 `make implantar` e `make religar` pelo mesmo caminho
 
@@ -852,7 +853,8 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - `sudo systemctl stop queimadas-worker` numa instância: o supervisor gravou o último heartbeat com `processos 0`, como manda a Fase 4;
   - quando a instância foi encerrada pelo `make pausar` (o CloudFormation apaga o ASG), o último heartbeat ficou com `processos 2`.
 - **Leitura:** o código para direito com SIGTERM. No encerramento pela AWS, ou o desligamento não deu tempo ao serviço, ou a rede caiu antes da última gravação.
-- **Situação:** em aberto, para a Fase 6, que encerra instâncias no teste de falha. Nada muda para quem lê, porque o `status.sh` e o teste de falha julgam pela idade do heartbeat (C-3), e não pelo `processos`. Na Fase 6, vale conferir com `journalctl` na hora do encerramento se aparecem `parada_pedida` e `supervisor_encerrado`.
+- **Fase 6 (2026-11-29):** nos 4 encerramentos pelo Auto Scaling do teste de falha, nenhuma tarefa voltou para a fila (reprocessadas = 0): o SIGTERM do desligamento chegou, e os consumidores terminaram as tarefas antes de a instância sair. O que a D-5.12 viu no `make pausar` é só o último heartbeat sem `processos 0`, sem efeito sobre o pedido.
+- **Situação:** fechada sem mudança. Quem lê julga pela idade do heartbeat (C-3), e não pelo `processos`.
 
 ### D-5.8 `remover-tudo` com uma confirmação só
 
@@ -888,3 +890,146 @@ Dois trabalhadores locais (A e B, 2 processos cada, AMD Ryzen 5 5600X), API e co
   - um teste simula a página HTTP, com um `crypto` sem `randomUUID`.
 - **Alternativa descartada:** HTTPS no ALB. Exige certificado do ACM e um domínio, e o DNS do ALB muda a cada sessão (RNF-5.4).
 - **Conferência da equipe (2026-11-28):** depois do `make implantar` com o commit da correção, o pedido enviado pelo front-end, pelo ALB, foi criado e concluiu. **Situação:** confirmada.
+
+---
+
+## Fase 6 — Teste de falha e medições
+
+### D-6.1 Créditos de CPU: `unlimited` por padrão (resolve a D-5.6)
+
+- **Decisão:** o Makefile passa `CREDITOS_CPU ?= unlimited`. O `make implantar` e o `make religar` sobem as T3 nesse modo. O `app.yaml` continua com `standard` como padrão do parâmetro (I-5.2), e o I-5.2 já previa que a Fase 6 preencheria o valor.
+- **Por quê:**
+  - em `standard`, instância nova nasce quase sem crédito (D-5.6: 0,19 logo depois da troca);
+  - o `medir_desempenho.sh` sobe uma instância nova para a série com 2, então ela mediria com a CPU limitada a 20%, e a outra não;
+  - a demonstração acontece logo depois do `religar`.
+- **Custo:** o uso acima da linha de base sem crédito custa 0,05 USD por vCPU-hora. Um pedido usa 4 vCPU por uns 30 a 90 s, menos de 1 centavo de dólar (`docs/custos.md`).
+- **Prova (RF-6.4):** cada série de medição grava em `creditos.csv` o modo e o saldo de cada trabalhador. Em `standard` com saldo abaixo de 10, o script para: a medição não valeria.
+- **Alternativa descartada:** esperar uns 15 min depois de cada `religar` e de cada instância nova. Isso custa tempo de sessão e não funciona na série com 2 instâncias.
+
+### D-6.2 Período da carga mínima e da demonstração (segue a D-2.7)
+
+- **Decisão:**
+  - 2024 é a carga mínima, medida com 1 e 2 instâncias para o R2 (`make medir-desempenho`, padrão);
+  - o pedido da demonstração e os testes de falha usam um período de vários anos, com padrão 2020–2024 nos scripts (`INICIO`, `FIM`). Esse é o pedido que precisa passar de 30 s com 2 instâncias (CA-6.1).
+- **Por quê:**
+  - com 2 instâncias, 2024 leva de 25 a 27 s no EC2 (D-5.5, D-5.7);
+  - a D-2.7 já tinha escolhido aumentar o trabalho real pelo período, e não por DPI ou pela grade da densidade. Assim o código e o contrato não mudam.
+- **Medição (2026-11-29):** 2020–2024 com 2 instâncias, média de **62,8 s** (61,1, 63,3 e 63,9). Passa dos 30 s do CA-6.1 com folga.
+- **Situação:** confirmada; o período da demonstração é 2020–2024.
+
+### D-6.3 Como o teste de falha mede e prova
+
+- **Escolha da instância:**
+  - só heartbeats vivos (até 30 s, C-3);
+  - a instância com **mais tarefas deste pedido** em andamento, para a falha atingir o pedido de fato;
+  - escolhida com 30% do pedido concluído (44 de 144 municípios).
+- **Encerramento:** `terminate-instance-in-auto-scaling-group --no-should-decrement-desired-capacity`. O ASG continua querendo 2 e cria uma substituta, como numa falha de verdade.
+- **T0 e T1:**
+  - **T0** é o relógio deste computador no momento da chamada;
+  - **T1** é o `concluido_em` do pedido, gravado pela API quando consolida, e não o momento em que o script percebe. Assim, o T1 não depende da consulta a cada 1 s.
+
+  Os dois relógios são sincronizados por NTP; a diferença fica em milissegundos.
+- **Prova:**
+  - **Itens:** `Query` com leitura forte em `resultados` (C-1 atualizado: o script só lê). Conta os itens e quantos têm `receive_count > 1`, e onde terminaram;
+  - **Códigos:** `municipios_concluidos` lidos pela API, com leitura forte;
+  - **DLQs:** as duas, com mensagens visíveis e em voo;
+  - **Encerramento calmo (ponto em aberto da spec e D-5.12):** o script mostra quantas tarefas terminaram na instância encerrada **depois** de T0. Se for mais que zero, o SIGTERM do desligamento deixou a instância terminar a tarefa.
+- **CSV:** `periodo` (o pedido pode ser 2024 ou vários anos), `codigos` (a prova dos 144 códigos) e `operador` (quem rodou, RNF-6.2) entram no `falha.csv` além das colunas da spec.
+- **Números com ponto decimal:** os scripts exportam `LC_NUMERIC=C`. Com o pt_BR do Ubuntu, o `awk` leria "50.2" como 50 e escreveria vírgula no CSV.
+
+### D-6.4 Outras falhas: SSM Run Command e queda da API pelo EC2
+
+- **`kill -9` e `systemctl stop`:**
+  - vão para dentro da instância pelo **SSM Run Command** (`AWS-RunShellScript`), o mesmo agente do Session Manager. Assim o teste é um comando só e mede T0 com precisão;
+  - o PID morto é o de um consumidor com tarefa do pedido, lido do heartbeat (`tarefas_em_andamento[].pid`);
+- **`sigterm`:** o script liga o serviço de novo em qualquer saída (`trap`).
+- **Plano B (`MANUAL=1`):** se o SSM Run Command for bloqueado, o script diz em que instância e que comando digitar no Session Manager e espera um Enter. T0 é esse Enter, com erro de cerca de 1 s. T1, a prova e o CSV continuam automáticos, e o `detalhe` registra `manual=1`.
+- **Queda da API:**
+  - feita com `ec2 terminate-instances`, e não pelo Auto Scaling. O Auto Scaling tira o alvo do ALB **antes** de encerrar, e aí não haveria nada para medir;
+  - pelo EC2, quem percebe é o ALB (health check ou estado do alvo), que é o que o prompt pede mostrar;
+  - o script mede quanto tempo o alvo leva para sair de `healthy` e quantas requisições a `/saude` **sem repetição** falharam nesse intervalo. O cliente de verdade repete (C-8).
+- **Registro:** `outras_falhas.csv`, com uma coluna `detalhe` para o que é próprio de cada modo.
+
+### D-6.5 Medição de desempenho
+
+- **Tempo:** o `duracao_s` da API (`concluido_em − criado_em`), medido pelo serviço.
+- **Aquecimento:** 1 pedido de aquecimento por série, que não entra na conta. No primeiro pedido depois de uma instância nova, cada processo ainda lê os Parquets do período para a memória (D-4.4). Sem esse pedido, a primeira execução de cada série pesaria no desvio.
+- **Mudança no ASG de trabalhadores:** a série muda o mínimo e o desejado do ASG (1 e depois 2). Em qualquer saída, um `trap` devolve 2 e 2, os valores do `app.yaml` (CA-6.5). Se o terminal for fechado no meio, o guia 04 traz o comando para devolver.
+- **Aceleração:** média com 1 ÷ média com 2.
+
+### D-6.6 Resultados das medições (2026-11-29)
+
+Uma sessão do Learner Lab, com créditos em `unlimited` (todos os trabalhadores com `modo unlimited` em `creditos.csv`, CA-6.6).
+
+- **Desempenho (`desempenho.md`, CA-6.2):**
+
+  | Período | 1 instância (média ± desvio) | 2 instâncias (média ± desvio) | Aceleração |
+  | --- | ---: | ---: | ---: |
+  | 2024 (carga mínima) | 45,8 ± 0,4 s | 24,1 ± 0,8 s | 1,90× |
+  | 2020–2024 (demonstração) | 121,8 ± 1,2 s | 62,8 ± 1,5 s | 1,94× |
+
+  A aceleração fica perto de 2 porque as 144 tarefas são independentes. O que falta para 2 vem da consolidação, que roda num processo só, e das poucas tarefas grandes, que seguram o fim do pedido.
+- **Teste de falha (`falha.csv`, CA-6.3 e CA-6.4):**
+  - 4 execuções, uma por integrante (RNF-6.2), todas com 144 itens, 144 códigos e DLQ vazia;
+  - `T1 − T0` = 82,6 ± 2,6 s, contra cerca de 78,7 s esperados, com a instância que sobrou fazendo os ~65% restantes;
+  - nenhuma tarefa reprocessada: no desligamento, a instância encerrada terminou as próprias tarefas.
+- **Outras falhas (`outras_falhas.csv`, CA-6.7):**
+  - **`kill -9`:** 1 tarefa reprocessada e +13,7 s no pedido, abaixo dos 30 s de visibilidade;
+  - **`systemctl stop`:** o serviço parou em 3,4 s, sem tarefa reprocessada;
+  - **queda da API pelo EC2:** o ALB tirou o alvo em 22,2 s (2 falhas do health check, a cada 10 s). Nesse intervalo, 3 de 8 requisições **sem repetição** falharam; o cliente e o front repetem (C-8). O pedido concluiu sem tarefa reprocessada.
+
+  O SSM Run Command funcionou no Learner Lab, então o `MANUAL=1` não foi necessário.
+- **Histórico (`historico.csv`, CA-6.8):** em 10 de 10, o pedido apareceu já na primeira consulta a `GET /relatorios`, em 0,03 a 0,75 s, que é o próprio tempo da consulta. O atraso da leitura eventual ficou abaixo do que dá para medir pelo ALB. C-9 atualizado.
+- **ASG de volta a 2 (CA-6.5):** depois das duas séries de desempenho, os testes de falha começaram com 2 trabalhadores vivos, um por zona. O `esperar_trabalhadores 2` só passa assim.
+- **Situação:** confirmada.
+
+---
+
+## Fase 7 — Custos, README e remoção
+
+### D-7.1 Revisão de segurança (R8)
+
+Feita em 2026-11-29 sobre a branch da Fase 6, com a stack descrita nos templates.
+
+- **Credenciais no histórico do Git (CA-7.3):** `bash scripts/verificar_segredos.sh --historico` respondeu `nenhum segredo encontrado no histórico`. Ele procura em todos os commits:
+  - chaves `AKIA…`/`ASIA…`;
+  - nomes de linhas de credencial;
+  - arquivos `.pem`.
+
+  Uma busca em `comum/`, `servico_*`, `cliente/`, `ingestao/`, `infra/`, `scripts/` e `frontend/src/` também não achou nenhuma das três linhas de credencial do `~/.aws/credentials` (chave de acesso, chave secreta e token de sessão).
+- **Portas (`app.yaml`):**
+  - `SgAlb`: 80 de `0.0.0.0/0`. É a única porta pública;
+  - `SgApi`: 8000 **só** do `SgAlb` (`SourceSecurityGroupId`) e 22 **só** do `AdminCidr`;
+  - `SgTrabalhador`: **só** 22 do `AdminCidr`. Os trabalhadores não recebem conexão nenhuma: eles é que buscam as tarefas no SQS.
+  - O `AdminCidr` é o IP público da equipe com `/32`, detectado a cada `make religar` (D-5.7).
+- **Acesso aos dados só pelo papel da instância:**
+  - os serviços criam os clientes boto3 com a cadeia padrão de credenciais (`comum/aws.py`, `boto3.session.Session()`);
+  - na instância, essa cadeia lê as credenciais temporárias do `LabInstanceProfile` pelo IMDSv2, que é obrigatório (`HttpTokens: required`, CA-5.8);
+  - não há chave no user data, no launch template, no artefato nem no `/etc/queimadas.env`, que só tem nomes de recursos (C-7);
+  - os templates não criam nada de IAM: `grep -c AWS::IAM` dá 0 nos dois.
+- **Por que não há "porta de banco":**
+  - o projeto não usa RDS. DynamoDB e S3 são serviços da AWS acessados pela API HTTPS da própria AWS, e não por uma conexão de banco aberta dentro da VPC;
+  - cada chamada é assinada (SigV4) com as credenciais temporárias do papel;
+  - o controle é por **identidade** (o que o `LabRole` pode fazer), e não por **rede** (quem alcança uma porta). Por isso não existe porta 5432 ou 3306 para proteger num security group.
+- **Buckets:**
+  - os dois têm `PublicAccessBlockConfiguration` com os quatro bloqueios ligados e criptografia SSE-S3 (AES256);
+  - o usuário só baixa arquivos por link pré-assinado, que vale 900 s (`LINK_EXPIRA_S`, C-7).
+- **Situação:** sem achados.
+
+### D-7.2 Estimativa de custo: só preços da calculadora, premissas a partir do código
+
+- **Decisão:** o `docs/custos.md` foi reescrito.
+  - **Preços:** todo valor vem da AWS Pricing Calculator (RNF-7.1); enquanto ninguém lança, o campo fica `PENDENTE`.
+  - **Removido:** a estimativa por hora da Fase 5, com preços de tabela anotados à mão. Os guias 03 e 04 apontam para o `custos.md`.
+  - **Quantidades** (horas, pedidos, requisições, GB): são premissas da equipe, contadas a partir do código e das medições.
+- **Dois cenários:**
+  - **24 × 7:** 730 h e 300 pedidos por mês;
+  - **só horário de uso:** 60 h (5 sessões de 3 h por semana) e 60 pedidos.
+- **Achado da contagem:** sem pedido nenhum, a stack de pé já gasta, só para existir:
+  - cerca de 526 mil escritas por mês no DynamoDB (heartbeats);
+  - cerca de 790 mil requisições por mês no SQS (long polling).
+
+  Isso alimenta a proposta 1 de redução (trabalhadores a zero pela fila).
+- **Resultado (2026-11-29):** estimativa salva, só o cenário 24 × 7, com total de **88,32 USD/mês**. O item mais caro é o EC2 dos trabalhadores (31,65). EC2, IPv4 e ALB, que cobram por existir, são 98% do total. Link e valores por recurso em `docs/custos.md`.
+- **Ajuste ao lançar:** **Average item size = 1 KB** no DynamoDB, porque as escritas e leituras das premissas já estão em unidades com o tamanho contado. Com 2 KB, o DynamoDB saía 1,46 em vez de 0,86. O disco de 8 GB entrou dentro do formulário do EC2.
+- **Situação:** valores confirmados na calculadora. A escolha das reduções é da equipe.

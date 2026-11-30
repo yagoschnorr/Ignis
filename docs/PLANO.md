@@ -969,86 +969,158 @@ feat(frontend): serve o build pela API e alinha telas ao design
 
 Objetivo: os dois serviços rodando em instâncias, em duas zonas, criados e removidos por um comando.
 
-**Spec:** `docs/specs/fase-5-infra-aplicacao.md`.
+**Spec:** `docs/specs/fase-5-infra-aplicacao.md`. A seção 3.0 traz a **interface entre as frentes** (nome da stack, parâmetros, saídas, artefato, serviços nas instâncias).
+
+**Duas frentes em paralelo (D-5.1).** Duas pessoas, duas branches. Cada arquivo tem um dono só:
+
+| Frente | Branch | Faz |
+| --- | --- | --- |
+| **5A: stack de aplicação** | `feature/fase-5a-stack-app` | artefato, `app.yaml`, user data, guia 03 |
+| **5B: rotina de sessão e operação** | `feature/fase-5b-operacao` | `implantar`, `religar`, `pausar`, `remover-tudo`, `status.sh`, `lint-infra`, custos, checklists de sessão |
+
+**Ordem:**
+1. Interface combinada na `main` (já feita: spec 3.0).
+2. 5A e 5B em paralelo.
+3. A 5A faz merge primeiro.
+4. A 5B traz a `main` para a branch, liga o `make implantar` ao `app.yaml` real, testa em duas sessões e faz merge.
+
+**Contas:** cada pessoa usa a própria conta do Learner Lab. Quem ainda não tem a stack de dados roda `make ingestao` (ou copia a pasta `dados/` da outra pessoa), `make implantar` (ainda só dados, até a 5B) e `make enviar-dados`. Anotem o saldo de crédito antes e depois de cada sessão.
+
+**Fim de cada sessão de teste:** até o `make pausar` existir, remover a stack de aplicação com `aws cloudformation delete-stack --stack-name queimadas-app`. O ALB cobra por hora.
+
+#### Fase 5A — Stack de aplicação (pessoa A)
 
 **Etapas**
 
-1. Criar a branch `feature/fase-5-infra-app`, iniciar o lab e anotar o saldo de crédito.
+1. Criar a branch `feature/fase-5a-stack-app` a partir da `main`, iniciar o lab e anotar o saldo de crédito.
 2. Rodar o prompt abaixo e revisar o `app.yaml` com atenção aos security groups e ao `LabInstanceProfile`.
-3. Rodar `make implantar` e acompanhar a aba Events do CloudFormation até `CREATE_COMPLETE`.
-4. Conferir no console: 4 instâncias (2 por zona), target group com 2 instâncias saudáveis e os 2 grupos de Auto Scaling.
+3. Primeiro só os trabalhadores: implantar com `aws cloudformation deploy` (comando no guia 03) e processar um pedido enviado pela API **local** (`make api` + `make eventos`).
+4. Depois a API atrás do ALB: conferir no console as 4 instâncias (2 por zona), o target group com 2 alvos saudáveis e os 2 Auto Scaling groups.
 5. Entrar numa instância de cada serviço pelo Session Manager e ler os logs com `journalctl`.
-6. Enviar um pedido de 2024 pelo DNS do ALB e acompanhar com `scripts/status.sh`.
-7. Rodar `make pausar`, encerrar a sessão, abrir uma sessão nova e rodar `make religar`.
-8. Conferir o saldo de crédito de novo e anotar quanto a sessão gastou.
-9. Commit, pull request e merge.
+6. Enviar um pedido de 2024 pelo DNS do ALB (`QUEIMADAS_URL=http://<DNS>`) e abrir o front pelo ALB.
+7. Remover a stack de aplicação, anotar o saldo de crédito e fazer commit, pull request e merge.
 
-Prompt para o Claude Code:
+**Prompt para o Claude Code**
 
 ```
-Leia docs/PLANO.md, seções 2 e 4, e docs/specs/fase-5-infra-aplicacao.md.
-Fase 5: levar os serviços para o EC2.
+Leia docs/PLANO.md (seções 2 e 4 e Fase 5) e docs/specs/fase-5-infra-aplicacao.md,
+principalmente a seção 3.0 (interface entre 5A e 5B, que não pode mudar sem combinar)
+e a 3.1. Fase 5A: stack de aplicação. Você é dono só destes arquivos:
+scripts/publicar_artefato.sh, infra/cloudformation/app.yaml,
+infra/user-data/api.sh, infra/user-data/worker.sh e docs/aws/03-stack-de-aplicacao.md.
+Não edite Makefile nem os scripts da 5B.
 
-1. scripts/publicar_artefato.sh: empacota comum/, servico_entrada/, servico_processamento/ e
-   frontend/dist (gerado antes com npm run build; as instâncias não precisam de Node)
-   em app-<git_sha>.tar.gz e sobe para o bucket de artefatos.
-2. infra/cloudformation/app.yaml, com parâmetros ArtefatoVersao, AdminCidr, AmiId (tipo
-   AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>, padrão conforme o teste de fumaça),
-   tipos de instância e ImportValue da stack de dados:
-   - VPC com 2 sub-redes públicas em us-east-1a e us-east-1b, Internet Gateway e tabela de
-     rotas; SEM NAT Gateway;
-   - security groups: alb (80 de 0.0.0.0/0); api (8000 só do SG do alb, 22 só de
-     AdminCidr); worker (sem entrada, exceto 22 de AdminCidr);
-   - ALB, listener 80 e target group com health check em /saude (intervalo 10 s,
-     timeout 5 s, 2 sucessos para entrar e 2 falhas para sair);
-   - launch templates com IamInstanceProfile LabInstanceProfile, KeyName vockey, IMDSv2
-     obrigatório e CpuCredits pelo parâmetro CreditosCpu (padrão standard);
-   - ASG da API (2/2/2, health check ELB) e ASG dos trabalhadores (mín 2, máx 4,
-     desejado 2, health check EC2), ambos nas 2 sub-redes, com rolling update.
-3. infra/user-data/api.sh e worker.sh: instalam Python e venv, baixam o artefato do S3 com o
-   papel da instância (sem credenciais), instalam dependências, escrevem /etc/queimadas.env
-   só com nomes de recursos e criam serviços systemd com Restart=always (api: uvicorn +
-   consumidor_eventos; worker: supervisor). Logs no journald.
-4. Scripts e alvos make: implantar (dados + artefato + app, idempotente, imprime a URL do
-   ALB e o horário), religar (início de sessão: confere credenciais, detecta o IP da equipe,
-   recria a app), pausar (fim de sessão: remove só a app), remover-tudo.
-5. scripts/status.sh: instâncias por ASG e zona, saúde no target group, mensagens na fila
-   e na DLQ, heartbeat dos trabalhadores.
-6. docs/aws/03-stack-de-aplicacao.md, bem detalhado: o que é cada recurso do app.yaml
-   (VPC, sub-rede, Internet Gateway, rotas, security group, ALB, listener, target group,
-   launch template, ASG, user data, LabInstanceProfile) e por que 2 zonas; como acompanhar
-   a criação na aba Events do CloudFormation; como entrar na instância pelo Session Manager
-   e por SSH com labsuser.pem; como ver os logs (journalctl -u ...); como atualizar o
-   código (novo artefato → atualização da stack); erros comuns no Learner Lab (AMI recusada,
-   perfil de instância, health check falhando, limite de 9 instâncias).
+1. scripts/publicar_artefato.sh (RF-5.1, I-5.4): recusa se houver alteração não
+   commitada; npm ci && npm run build em frontend/; empacota comum/, servico_entrada/,
+   servico_processamento/, frontend/dist e os requirements.txt em app-<sha curto>.tar.gz;
+   envia para a raiz do bucket de artefatos (saída queimadas-dados-BucketArtefatos);
+   não reenvia versão existente; última linha do stdout ARTEFATO_VERSAO=<sha>.
+2. infra/cloudformation/app.yaml (RF-5.2, I-5.1 a I-5.3): parâmetros, importações e
+   saídas exatamente como na interface; VPC com 2 sub-redes públicas em us-east-1a e
+   us-east-1b, Internet Gateway e rotas, SEM NAT Gateway; security groups alb, api e
+   worker; ALB, listener 80, target group com health check em /saude; launch templates
+   com LabInstanceProfile, vockey, IMDSv2 obrigatório e CreditosCpu; ASG da API 2/2/2
+   (health check ELB) e ASG dos trabalhadores 2/4/2 (health check EC2), com rolling
+   update. Nada de IAM.
+3. infra/user-data/api.sh e worker.sh (RF-5.3, I-5.5): /opt/queimadas, usuário queimadas,
+   venv, artefato baixado do S3 com o papel da instância, /etc/queimadas.env com
+   AMBIENTE=aws e INSTANCIA_ID/AZ do IMDSv2, serviços systemd queimadas-api,
+   queimadas-eventos e queimadas-worker (MPLCONFIGDIR=/tmp/matplotlib, TimeoutStopSec=70),
+   /var/log/queimadas-pronto com a versão. Timeouts e tentativas nos downloads (C-8).
+4. docs/aws/03-stack-de-aplicacao.md (RF-5.6), bem detalhado, incluindo os comandos
+   aws cloudformation deploy / delete-stack para testar sem o make.
 
-Valide com um pedido de 2024 enviado pelo cliente ao DNS do ALB e mostre o status.sh.
+Valide com aws cloudformation validate-template. Valide primeiro só os trabalhadores
+com a API local e depois um pedido de 2024 pelo DNS do ALB e o front em GET /.
+Siga o CLAUDE.md: nenhum comando git que altere o repositório; no fim, liste os
+arquivos, os CAs da 5A com prova e a mensagem de commit.
 ```
 
-Critério de saída: `make implantar` cria tudo do zero; pedido pelo ALB conclui; `make pausar` e `make religar` funcionam numa sessão nova do Learner Lab.
+**Checklist da Fase 5A**
 
-**Checklist da Fase 5**
-
+- [ ] `publicar_artefato.sh` recusa alteração não commitada e imprime `ARTEFATO_VERSAO=…`
 - [ ] VPC com 2 sub-redes públicas em `us-east-1a` e `us-east-1b`, sem NAT Gateway
-- [ ] Porta 8000 da API aberta só para o security group do ALB
-- [ ] Porta 22 aberta só para o `AdminCidr`
+- [ ] Porta 8000 da API aberta só para o security group do ALB; porta 22 só para o `AdminCidr`
 - [ ] Launch templates com `LabInstanceProfile`, `vockey` e IMDSv2 obrigatório
 - [ ] ASG da API com health check do ELB; ASG dos trabalhadores com mínimo 2
 - [ ] Health check em `/saude`: 10 s de intervalo, 5 s de timeout, 2 limiares
-- [ ] User data baixa o artefato do S3 sem credenciais
-- [ ] Serviços systemd com `Restart=always`
+- [ ] User data baixa o artefato do S3 sem credenciais; serviços systemd com `Restart=always`
 - [ ] `/etc/queimadas.env` só com nomes de recursos
-- [ ] Pedido pelo DNS do ALB concluído
-- [ ] `make pausar` e `make religar` testados em sessões diferentes
-- [ ] `scripts/status.sh` mostra instâncias, zonas, saúde e filas
-- [ ] Gasto de uma sessão anotado
+- [ ] Parâmetros e saídas iguais à interface (I-5.2 e I-5.3)
+- [ ] Pedido pelo DNS do ALB concluído e front aberto pelo ALB
 - [ ] Guia `03-stack-de-aplicacao.md` escrito
 
 **Mensagem de commit**
 
 ```
-feat(infra): implanta API e trabalhadores em EC2 com ALB e Auto Scaling
+feat(infra): cria stack de aplicação com EC2, ALB e Auto Scaling
 ```
+
+#### Fase 5B — Rotina de sessão e operação (pessoa B)
+
+**Etapas**
+
+1. Criar a branch `feature/fase-5b-operacao` a partir da `main` e rodar o prompt abaixo. A parte que não depende do `app.yaml` pode ser testada já:
+   - `status.sh`, nas filas, DLQs e heartbeats;
+   - detecção do IP;
+   - `lint-infra`, no `dados.yaml` e nos scripts.
+2. Esperar o merge da 5A e trazer a `main` para a branch (`git merge main`).
+3. Testar `make implantar` do zero, enviar um pedido pelo ALB e rodar `scripts/status.sh`.
+4. Rodar `make pausar`, encerrar a sessão, abrir uma sessão nova e rodar `make religar`. Anotar as datas.
+5. Conferir o saldo de crédito, anotar o gasto da sessão em `docs/custos.md` e fazer commit, pull request e merge.
+
+**Prompt para o Claude Code**
+
+```
+Leia docs/PLANO.md (seções 2 e 4 e Fase 5) e docs/specs/fase-5-infra-aplicacao.md,
+principalmente a seção 3.0 (interface entre 5A e 5B, que não pode mudar sem combinar)
+e a 3.2. Fase 5B: rotina de sessão e operação. Você é dono só destes arquivos:
+scripts/implantar.sh, religar.sh, pausar.sh, remover_tudo.sh, status.sh, o Makefile,
+requirements-dev.txt (cfn-lint), docs/custos.md, os checklists de
+docs/aws/00-learner-lab-e-cli.md e as menções a "make implantar" nos guias 01 e 02 e
+no README. Não edite app.yaml, user data nem publicar_artefato.sh (são da 5A).
+
+1. Makefile (I-5.6): implantar-dados (a antiga implantar da Fase 3), implantar,
+   religar, pausar, remover-tudo e lint-infra (cfn-lint + shellcheck).
+2. scripts/implantar.sh (RF-5.4): dados se faltar, publicar_artefato.sh (lê a última
+   linha ARTEFATO_VERSAO=), IP da equipe (checkip.amazonaws.com, /32) para AdminCidr,
+   aws cloudformation deploy da stack queimadas-app; imprime UrlAlb e o horário de início
+   e fim; grava QUEIMADAS_URL em .env.local (sem apagar as outras linhas).
+3. religar.sh (confere credenciais, IP novo, recria a app, grava a URL nova),
+   pausar.sh (remove só queimadas-app e espera) e remover_tudo.sh (app e dados, com
+   confirmação digitada, reaproveitando remover_dados.sh).
+4. status.sh (RF-5.5): instâncias por ASG e zona (saídas AsgApi e AsgTrabalhadores),
+   saúde no target group (TargetGroupArn), filas e DLQs (visíveis e em voo), heartbeats da
+   tabela trabalhadores com idade em segundos. Funciona mesmo sem a stack de aplicação
+   (mostra só filas e heartbeats).
+5. Checklists de sessão no guia 00, docs/custos.md (gasto de uma sessão) e as menções a
+   make implantar -> make implantar-dados nos guias 01 e 02 e no README.
+Todas as chamadas da AWS CLI com prazo e tentativas (scripts/aws_comum.sh).
+Teste o que não depende do app.yaml antes do merge da 5A; depois do merge, teste
+implantar, pausar e religar em duas sessões do Learner Lab.
+Siga o CLAUDE.md: nenhum comando git que altere o repositório; no fim, liste os
+arquivos, os CAs da 5B com prova e a mensagem de commit.
+```
+
+**Checklist da Fase 5B**
+
+- [ ] `make implantar` cria tudo do zero, sem passo no console
+- [ ] `make implantar-dados` continua criando só a stack de dados
+- [ ] `religar` detecta o IP e grava a `QUEIMADAS_URL` nova; `pausar` remove só a app
+- [ ] `remover-tudo` pede confirmação digitada
+- [ ] `scripts/status.sh` mostra instâncias, zonas, saúde, filas e heartbeats
+- [ ] `make lint-infra` passa em `dados.yaml`, `app.yaml` e nos scripts
+- [ ] `make pausar` e `make religar` testados em sessões diferentes
+- [ ] Gasto de uma sessão anotado em `docs/custos.md`
+- [ ] Checklists de sessão do guia 00 atualizados
+
+**Mensagem de commit**
+
+```
+feat(infra): automatiza implantação e rotina de sessão da stack de aplicação
+```
+
+**Critério de saída da Fase 5** (depois dos dois merges): `make implantar` cria tudo do zero; pedido pelo ALB conclui; `make pausar` e `make religar` funcionam numa sessão nova do Learner Lab.
 
 ### Fase 6 — Teste de falha e medições
 
